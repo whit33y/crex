@@ -7,6 +7,7 @@ import type {
   Publication,
   PullRequest,
   RepoRef,
+  ReviewConfig,
   ReviewSettings,
   TokenUsage,
 } from './domain';
@@ -34,8 +35,19 @@ export interface VcsProvider {
   upsertSummaryComment(pr: PrRef, body: string): Promise<void>;
 }
 
+/**
+ * Reads the configuration of a review run for a pull request. It reads the repository's file
+ * at the base commit, never from the pull request branch, so a pull request cannot weaken its
+ * own review run (D34).
+ */
+export interface ReviewConfigSource {
+  load(pullRequest: PullRequest): Promise<ReviewConfig>;
+}
+
 export interface ContextInput {
   pullRequest: PullRequest;
+  /** Globs of changed files to leave out of the context. */
+  ignore: string[];
 }
 
 /** What the model gets to see for a review run, split into file groups. */

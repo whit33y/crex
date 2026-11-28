@@ -1,5 +1,5 @@
 import { createModelFromEnv, createReviewModel, structuredOutputModeFromEnv } from '@crex/ai';
-import { defaultReviewSettings } from '@crex/config';
+import { createCrexYamlSource } from '@crex/config';
 import { createApiContextProvider } from '@crex/context';
 import {
   composePublication,
@@ -49,10 +49,18 @@ export async function review(command: ReviewCommand, io: CliIo): Promise<number>
       structuredOutput: structuredOutputModeFromEnv(io.env),
     });
 
+    const config = createCrexYamlSource(vcs, {
+      warn: (message) => io.stderr.write(`Warning: ${message}\n`),
+    });
+
     const outcome = await performReviewRun(
-      { vcs, context: createApiContextProvider(vcs), model },
-      { pr, settings: defaultReviewSettings() },
+      { vcs, config, context: createApiContextProvider(vcs), model },
+      { pr },
     );
+    if (outcome.status === 'skipped') {
+      io.stdout.write(`Review run skipped: ${outcome.reason}.\n`);
+      return 0;
+    }
     if (command.dryRun) {
       io.stdout.write(formatDryRun(outcome));
       return 0;

@@ -129,7 +129,9 @@ describe('crex review --dry-run', () => {
       captureIo({ model }).io,
     );
 
-    const contentRequests = github.requests.filter((r) => r.url.pathname.includes('/contents/'));
+    const contentRequests = github.requests.filter((r) =>
+      decodeURIComponent(r.url.pathname).endsWith('/contents/src/a.ts'),
+    );
     expect(contentRequests.map((r) => r.url.searchParams.get('ref'))).toEqual(['feedbeef']);
     expect(promptsSeenBy(model)[0]).toContain('new');
   });
