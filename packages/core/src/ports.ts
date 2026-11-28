@@ -35,6 +35,8 @@ export interface ReviewConfigSource {
 
 export interface ContextInput {
   pullRequest: PullRequest;
+  /** Globs of changed files to leave out of the context. */
+  ignore: string[];
 }
 
 /** What the model gets to see for a review run, split into file groups. */

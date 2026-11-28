@@ -1,5 +1,5 @@
 import { createModelFromEnv, createReviewModel } from '@crex/ai';
-import { defaultReviewSettings } from '@crex/config';
+import { createCrexYamlSource } from '@crex/config';
 import { createApiContextProvider } from '@crex/context';
 import { performReviewRun, type CompletedReviewRun, type Finding, type PrRef } from '@crex/core';
 import { createGitHubProvider, GITHUB_API_URL } from '@crex/vcs';
@@ -35,10 +35,18 @@ export async function review(command: ReviewCommand, io: CliIo): Promise<number>
     });
     const model = createReviewModel(io.model ?? createModelFromEnv(io.env).model);
 
+    const config = createCrexYamlSource(vcs, {
+      warn: (message) => io.stderr.write(`Warning: ${message}\n`),
+    });
+
     const outcome = await performReviewRun(
-      { vcs, context: createApiContextProvider(vcs), model },
-      { pr, settings: defaultReviewSettings() },
+      { vcs, config, context: createApiContextProvider(vcs), model },
+      { pr },
     );
+    if (outcome.status === 'skipped') {
+      io.stdout.write(`Review run skipped: ${outcome.reason}.\n`);
+      return 0;
+    }
     io.stdout.write(formatDryRun(outcome));
     return 0;
   } catch (error) {
