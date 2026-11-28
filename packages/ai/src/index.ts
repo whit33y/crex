@@ -1,5 +1,14 @@
 /**
  * @crex/ai – Thin layer over the Vercel AI SDK: model registry, structured output, cost.
- * See docs/03-specyfikacja-mvp.md. Implementation starts in M1.
+ * The only package that imports the AI SDK. See docs/03-specyfikacja-mvp.md (5.2) and D39.
  */
-export {};
+export {
+  AI_PROVIDERS,
+  createModelFromEnv,
+  ModelConfigError,
+  type AiEnv,
+  type AiLanguageModel,
+  type AiProvider,
+  type ModelFromEnv,
+} from './env';
+export { createReviewModel } from './review-model';
