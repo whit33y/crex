@@ -1,4 +1,5 @@
 import type { FileGroup, NotReviewedFile, ReviewFile } from '@crex/core';
+import { renderedFileLength } from '@crex/prompts';
 import { hunksWithContext } from './hunks';
 
 /**
@@ -7,23 +8,9 @@ import { hunksWithContext } from './hunks';
  */
 const CHARS_PER_TOKEN = 3;
 
-/** Room the line number and marker take in front of each shown line, e.g. `  12 + | `. */
-const LINE_PREFIX_CHARS = 10;
-
 /** Estimated tokens of one file as the prompt shows it. */
 export function estimateFileTokens(file: ReviewFile): number {
-  let chars = file.path.length;
-  if (file.hunks) {
-    for (const excerpt of file.hunks) {
-      for (const line of excerpt.lines) chars += line.text.length + LINE_PREFIX_CHARS;
-    }
-  } else {
-    chars += file.patch.length;
-    if (file.content !== null) {
-      chars += file.content.length + file.content.split('\n').length * LINE_PREFIX_CHARS;
-    }
-  }
-  return Math.ceil(chars / CHARS_PER_TOKEN);
+  return Math.ceil(renderedFileLength(file) / CHARS_PER_TOKEN);
 }
 
 export const TOO_LARGE =

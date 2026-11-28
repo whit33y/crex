@@ -373,6 +373,9 @@ importers:
       '@crex/core':
         specifier: workspace:*
         version: link:../core
+      '@crex/prompts':
+        specifier: workspace:*
+        version: link:../prompts
 
   packages/core: {}
 

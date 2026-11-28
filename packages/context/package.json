@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@crex/config": "workspace:*",
-    "@crex/core": "workspace:*"
+    "@crex/core": "workspace:*",
+    "@crex/prompts": "workspace:*"
   }
 }
