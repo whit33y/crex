@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.angular/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+packages/db/src/generated/

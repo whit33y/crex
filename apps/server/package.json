@@ -1,0 +1,19 @@
+{
+  "name": "@crex/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Hono HTTP server: REST API, webhooks, SPA hosting.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@crex/db": "workspace:*",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  }
+}

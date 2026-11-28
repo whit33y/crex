@@ -1,0 +1,15 @@
+<header class="topbar">
+  <strong>CRex</strong>
+  <span class="muted">AI code review</span>
+</header>
+
+<main>
+  @if (meta.hasValue()) {
+    <p class="status">Server {{ meta.value().version }} is running.</p>
+  } @else if (meta.error()) {
+    <p class="status error">API unreachable. Start the server with <code>pnpm dev</code>.</p>
+  } @else {
+    <p class="status muted">Connecting…</p>
+  }
+  <router-outlet />
+</main>

@@ -1,0 +1,24 @@
+// CRex data model. Spec: docs/03-specyfikacja-mvp.md, section 8.
+// M0 ships only the instance settings table to prove the migration pipeline;
+// the remaining entities arrive with the milestones that use them.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Layer 1 of the effective config (spec 7.1). Single row, id = 1.
+model InstanceSettings {
+  id        Int      @id @default(1)
+  config    Json     @default("{}")
+  /// Config key paths that lower layers cannot override.
+  locked    Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("instance_settings")
+}

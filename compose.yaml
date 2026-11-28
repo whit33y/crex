@@ -1,0 +1,33 @@
+# CRex + PostgreSQL. Copy .env.example to .env and set CREX_MASTER_KEY first.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: crex
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crex}
+      POSTGRES_DB: crex
+    volumes:
+      - pgdata:/var/lib/postgresql
+    # Bound to localhost only, so `pnpm dev` on the host can reach it.
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U crex -d crex']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  crex:
+    build: .
+    image: crex:dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://crex:${POSTGRES_PASSWORD:-crex}@postgres:5432/crex
+      CREX_MASTER_KEY: ${CREX_MASTER_KEY:?Set CREX_MASTER_KEY in .env (openssl rand -base64 32)}
+    ports:
+      - '3000:3000'
+
+volumes:
+  pgdata:

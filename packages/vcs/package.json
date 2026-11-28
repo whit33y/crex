@@ -1,0 +1,13 @@
+{
+  "name": "@crex/vcs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "VcsProvider port adapters: GitHub, Gitea/Forgejo, GitLab.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

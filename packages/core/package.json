@@ -1,0 +1,13 @@
+{
+  "name": "@crex/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Review pipeline, domain model and ports. No HTTP, database or queue dependencies.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}
