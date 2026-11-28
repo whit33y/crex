@@ -11,6 +11,7 @@ export {
   type AiProvider,
   type ModelFromEnv,
 } from './env';
+export { contextWindowFromEnv, UNKNOWN_MODEL_CONTEXT_WINDOW } from './model-catalog';
 export { createReviewModel, type ReviewModelOptions } from './review-model';
 export {
   InvalidModelOutputError,
