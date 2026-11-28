@@ -34,6 +34,8 @@ Uczenie z feedbacku (ale dane zbieramy już w MVP, patrz 8), poziom 3 kontekstu,
 
 ## 3. Słownik
 
+Wersja obowiązująca, po angielsku: [GLOSSARY.md](../GLOSSARY.md) (D42). Tabela poniżej to stan z akceptacji spec.
+
 | Termin | Znaczenie |
 |---|---|
 | **Instance** | Jedna instalacja CRex. |
@@ -129,7 +131,7 @@ interface VcsProvider {
   getFile(repo: RepoRef, path: string, sha: string): Promise<string | null>;
   getUserPermission(repo: RepoRef, login: string): Promise<'admin' | 'write' | 'read' | 'none'>;
 
-  publishReview(pr: PrRef, review: ReviewPublication): Promise<PublishedReview>;
+  publish(pr: PrRef, publication: Publication): Promise<PublishedPublication>;   // D42
   upsertSummary(pr: PrRef, body: string, existingId?: string): Promise<{ commentId: string }>;
   replyInThread(pr: PrRef, threadId: string, body: string): Promise<{ commentId: string }>;
   setCommitStatus(repo: RepoRef, sha: string, status: CommitStatus): Promise<void>;
@@ -527,11 +529,11 @@ Odsetek opublikowanych komentarzy, które nie zostały odrzucone (wątek z werdy
 | Etap | Zakres | Efekt |
 |---|---|---|
 | M0 | Monorepo, lint, testy, CI projektu, Prisma, docker compose | Szkielet, który się buduje |
-| M1 | `core` + `crex review` (CLI) na GitHubie; kontekst poziom 1; `packages/ai` na Vercel AI SDK ze wszystkimi dostawcami z 2.1 (testowani w M1 przede wszystkim: Anthropic i Ollama przez API zgodne z OpenAI); podsumowanie + komentarze w liniach | **Pierwsze użyteczne review w CI** |
+| M1 | `core` + `crex review` (CLI) na GitHubie; kontekst poziom 1; `packages/ai` na Vercel AI SDK ze wszystkimi dostawcami z 2.1 (testowani w M1 przede wszystkim: Anthropic i Ollama przez API zgodne z OpenAI); podsumowanie + komentarze w liniach. Szczegóły: D33–D44 | **Pierwsze użyteczne review w CI** |
 | M2 | Serwer: webhooki, kolejka, baza, historia przebiegów; GitHub App | Review automatycznie po otwarciu PR |
 | M3 | Adapter Gitea + Forgejo | Dogfooding u autora |
 | M4 | Warstwy konfiguracji + UI: połączenia, repozytoria, edytor konfiguracji, przebiegi | Konfiguracja bez edycji plików |
-| M5 | Weryfikacja, wykrywanie technologii + prompt packi, review przyrostowe, gate, koszt i limity | Jakość i kontrola kosztów |
+| M5 | Weryfikacja, filtry `minSeverity` / `minConfidence` i limit komentarzy, sugestie zmian, wykrywanie technologii + prompt packi, review przyrostowe z deduplikacją (wtedy `synchronize` w przykładowym workflow), gate, cennik, koszt i limity (D33, D43) | Jakość i kontrola kosztów |
 | M6 | Trackery (Jira, issues z VCS), tryb `compliance` | Ocena wymagań |
 | M7 | Adapter GitLab | Trzeci provider |
 | M8 | Dyskusja w wątku, komendy, kontekst poziom 2 | Interakcja z agentem |
