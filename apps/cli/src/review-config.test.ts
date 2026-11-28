@@ -49,6 +49,19 @@ function crexYamlAt(sha: string, yaml: string) {
   github.addFile('acme', 'shop', sha, '.crex.yaml', yaml);
 }
 
+/**
+ * Paths of the files a maintainer instruction applies to, read the way the model reads the
+ * prompt: the instruction line names files by the index on their `<file>` tag.
+ */
+function filesCoveredBy(prompt: string, instruction: string): string[] {
+  const paths = new Map(
+    [...prompt.matchAll(/<file index="(\d+)" path="([^"]+)"/g)].map((m) => [m[1]!, m[2]!]),
+  );
+  const line = prompt.split('\n').find((l) => l.endsWith(instruction));
+  const indices = /^- Files? ([\d, ]+) \(/.exec(line ?? '')?.[1]?.split(', ') ?? [];
+  return indices.map((index) => paths.get(index) ?? `unknown file ${index}`);
+}
+
 async function runDry(overrides: Partial<CliIo> = {}) {
   const model = replyingModel({ summary: 'Changes things.', findings: [] });
   const capture = captureIo({ model, ...overrides });
@@ -121,6 +134,27 @@ describe('.crex.yaml', () => {
     expect(code).toBe(0);
     expect(prompt()).toContain('Every endpoint must check authorization.');
     expect(prompt()).not.toContain('Every query must use a transaction.');
+  });
+
+  it('ties a path instruction to the matching files of a group, not to the whole group', async () => {
+    addPullRequest([changed('README.md', '# Shop\n'), changed('src/api/users.ts')]);
+    crexYamlAt(
+      BASE,
+      [
+        'review:',
+        '  paths:',
+        '    - path: "src/api/**"',
+        '      instructions: "Every endpoint must check authorization."',
+      ].join('\n'),
+    );
+
+    const { code, model, prompt } = await runDry();
+
+    expect(code).toBe(0);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(filesCoveredBy(prompt(), 'Every endpoint must check authorization.')).toEqual([
+      'src/api/users.ts',
+    ]);
   });
 
   it('keeps files matching a default or configured ignore pattern from the model', async () => {
