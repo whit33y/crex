@@ -22,6 +22,12 @@ export interface GitHubProviderOptions {
   /** REST API root: `https://api.github.com`, or `https://HOST/api/v3` on GitHub Enterprise Server. */
   baseUrl?: string;
   /**
+   * Login behind the token when it is known up front, such as `github-actions[bot]` for the
+   * Actions `GITHUB_TOKEN`. Without it the adapter asks `GET /user`, which installation tokens
+   * cannot read.
+   */
+  login?: string;
+  /**
    * Request throttling and retries on rate limits and server errors. On by default; tests turn
    * it off because it spaces writes seconds apart and retries with backoff.
    */
@@ -49,7 +55,8 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
   const octokit = createOctokit(options);
   let identity: Promise<string | null> | undefined;
   /** Login behind the token, or `null` when the token cannot read it (an installation token). */
-  const authenticatedLogin = () => (identity ??= whoAmI(octokit));
+  const authenticatedLogin = () =>
+    (identity ??= options.login ? Promise.resolve(options.login) : whoAmI(octokit));
 
   const upsertSummaryComment = async (pr: PrRef, body: string): Promise<void> => {
     const owner = pr.repo.owner;

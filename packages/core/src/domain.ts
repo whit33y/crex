@@ -153,9 +153,32 @@ export interface Publication {
   inlineComments: InlineComment[];
 }
 
+/** Instructions from `.crex.yaml` for the files matching a glob, e.g. `src/api/**`. */
+export interface PathInstructions {
+  path: string;
+  instructions: string;
+}
+
 /** The part of the effective config that shapes what the model is asked. */
 export interface ReviewSettings {
   /** Language of comments and the summary, e.g. `en` or `pl`. */
   language: string;
   focus: Record<FocusArea, FocusWeight>;
+  /** Reach the model only together with files that match their path. */
+  paths: PathInstructions[];
+}
+
+/** When a review run is skipped instead of performed. */
+export interface ReviewTriggers {
+  skipDrafts: boolean;
+  /** Logins such as `dependabot[bot]`. */
+  skipAuthors: string[];
+}
+
+/** The configuration of one review run: defaults with the repository's `.crex.yaml` on top. */
+export interface ReviewConfig {
+  settings: ReviewSettings;
+  /** Globs of changed files that never reach the model, defaults included. */
+  ignore: string[];
+  triggers: ReviewTriggers;
 }

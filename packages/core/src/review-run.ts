@@ -4,21 +4,21 @@ import type {
   PlacedFindings,
   PrRef,
   PullRequest,
-  ReviewSettings,
+  ReviewTriggers,
   TokenUsage,
 } from './domain';
 import { placeFindings } from './placement';
-import type { ContextProvider, ReviewModel, VcsProvider } from './ports';
+import type { ContextProvider, ReviewConfigSource, ReviewModel, VcsProvider } from './ports';
 
 export interface ReviewRunDeps {
   vcs: VcsProvider;
+  config: ReviewConfigSource;
   context: ContextProvider;
   model: ReviewModel;
 }
 
 export interface ReviewRunInput {
   pr: PrRef;
-  settings: ReviewSettings;
 }
 
 export interface CompletedReviewRun {
@@ -36,7 +36,15 @@ export interface CompletedReviewRun {
   usage: TokenUsage;
 }
 
-export type ReviewRunOutcome = CompletedReviewRun;
+/** The review run stopped before asking the model, e.g. for a draft pull request. */
+export interface SkippedReviewRun {
+  status: 'skipped';
+  pullRequest: PullRequest;
+  /** Why, in words for the log. */
+  reason: string;
+}
+
+export type ReviewRunOutcome = CompletedReviewRun | SkippedReviewRun;
 
 /**
  * Share of the model's context window one file group may fill (D38). The rest is left for the
@@ -54,8 +62,14 @@ export async function performReviewRun(
   input: ReviewRunInput,
 ): Promise<ReviewRunOutcome> {
   const pullRequest = await deps.vcs.getPullRequest(input.pr);
+  const config = await deps.config.load(pullRequest);
+
+  const skipReason = reasonToSkip(pullRequest, config.triggers);
+  if (skipReason) return { status: 'skipped', pullRequest, reason: skipReason };
+
   const context = await deps.context.prepare({
     pullRequest,
+    ignore: config.ignore,
     groupTokenBudget: Math.floor(deps.model.contextWindow * GROUP_SHARE_OF_CONTEXT_WINDOW),
   });
 
@@ -67,7 +81,7 @@ export async function performReviewRun(
     const result = await deps.model.reviewFileGroup({
       pullRequest,
       group,
-      settings: input.settings,
+      settings: config.settings,
     });
     findings.push(...result.findings);
     summaries.push(result.summary);
@@ -80,7 +94,7 @@ export async function performReviewRun(
     const merged = await deps.model.mergeSummaries({
       pullRequest,
       summaries,
-      settings: input.settings,
+      settings: config.settings,
     });
     summary = merged.summary;
     usage.inputTokens += merged.usage.inputTokens;
@@ -100,4 +114,14 @@ export async function performReviewRun(
     model: deps.model.name,
     usage,
   };
+}
+
+function reasonToSkip(pullRequest: PullRequest, triggers: ReviewTriggers): string | null {
+  if (triggers.skipDrafts && pullRequest.isDraft) {
+    return 'the pull request is a draft and triggers.skipDrafts is on';
+  }
+  if (triggers.skipAuthors.includes(pullRequest.author)) {
+    return `the author ${pullRequest.author} is listed in triggers.skipAuthors`;
+  }
+  return null;
 }

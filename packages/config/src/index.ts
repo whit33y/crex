@@ -2,19 +2,7 @@
  * @crex/config – Config schemas, layer merging, .crex.yaml and PR override parsing.
  * See docs/03-specyfikacja-mvp.md (7.2) and D34.
  */
-import type { ReviewSettings } from '@crex/core';
-
-/** Settings used when a repository has no `.crex.yaml` (spec 7.2). */
-export function defaultReviewSettings(): ReviewSettings {
-  return {
-    language: 'en',
-    focus: {
-      security: 'high',
-      bugs: 'high',
-      performance: 'medium',
-      maintainability: 'medium',
-      tests: 'low',
-      style: 'off',
-    },
-  };
-}
+export { ConfigError, parseCrexYaml, type ParsedCrexYaml } from './crex-yaml';
+export { DEFAULT_IGNORE, defaultReviewConfig, defaultReviewSettings } from './defaults';
+export { matchesAnyPath, matchesPath } from './path-match';
+export { createCrexYamlSource, CREX_YAML, type CrexYamlSourceOptions } from './source';

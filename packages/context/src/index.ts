@@ -2,6 +2,7 @@
  * @crex/context – ContextProvider implementations: API (level 1) and workspace (level 2).
  * See docs/03-specyfikacja-mvp.md (5.4) and D38.
  */
+import { matchesAnyPath } from '@crex/config';
 import type {
   ContextInput,
   ContextProvider,
@@ -14,12 +15,13 @@ import { groupFiles } from './grouping';
 
 /**
  * Level 1 context: the diff and the full changed files, read through the VCS API at the head
- * commit, split into file groups that fit the token budget of one model call.
+ * commit, split into file groups that fit the token budget of one model call. Files matching
+ * an ignore glob are left out without a trace.
  */
 export function createApiContextProvider(vcs: VcsProvider): ContextProvider {
   return {
     level: 1,
-    async prepare({ pullRequest, groupTokenBudget }: ContextInput): Promise<ReviewContext> {
+    async prepare({ pullRequest, ignore, groupTokenBudget }: ContextInput): Promise<ReviewContext> {
       const changed = await vcs.getChangedFiles(pullRequest.ref);
       const files: ReviewFile[] = [];
       const notReviewed: NotReviewedFile[] = [];
@@ -29,6 +31,7 @@ export function createApiContextProvider(vcs: VcsProvider): ContextProvider {
           notReviewed.push({ path: file.path, reason: 'no diff available (binary or too large)' });
           continue;
         }
+        if (matchesAnyPath(file.path, ignore)) continue;
         const content =
           file.status === 'removed'
             ? null
