@@ -7,7 +7,26 @@ import {
   type ModelMessage,
 } from 'ai';
 import { z } from 'zod';
-import type { AiLanguageModel } from './env';
+import { ModelConfigError, type AiEnv, type AiLanguageModel } from './env';
+
+/**
+ * How the model is asked for JSON (D39): `json-schema` sends the schema to the provider as the
+ * response format; `prompt` describes the JSON in the prompt, for servers without schema support.
+ */
+export const STRUCTURED_OUTPUT_MODES = ['json-schema', 'prompt'] as const;
+export type StructuredOutputMode = (typeof STRUCTURED_OUTPUT_MODES)[number];
+
+/** Reads `CREX_AI_STRUCTURED_OUTPUT`; JSON Schema mode when it is not set. No auto-detection. */
+export function structuredOutputModeFromEnv(env: AiEnv): StructuredOutputMode {
+  const value = env.CREX_AI_STRUCTURED_OUTPUT?.trim();
+  if (!value) return 'json-schema';
+  if (!(STRUCTURED_OUTPUT_MODES as readonly string[]).includes(value)) {
+    throw new ModelConfigError(
+      `Unknown CREX_AI_STRUCTURED_OUTPUT "${value}". Valid values: ${STRUCTURED_OUTPUT_MODES.join(', ')}.`,
+    );
+  }
+  return value as StructuredOutputMode;
+}
 
 /** The model returned output that failed validation, and the one repair attempt failed too. */
 export class InvalidModelOutputError extends Error {
@@ -16,6 +35,7 @@ export class InvalidModelOutputError extends Error {
 
 export interface StructuredRequest<T> {
   model: AiLanguageModel;
+  mode: StructuredOutputMode;
   schema: z.ZodType<T>;
   /** Name of the JSON object, passed to providers that support JSON Schema output. */
   name: string;
@@ -29,10 +49,12 @@ export interface StructuredResult<T> {
   usage: TokenUsage;
 }
 
-/** One model reply: either validated output or the raw text with the reason it failed. */
-type Attempt<T> =
-  | { ok: true; output: T; usage: TokenUsage }
-  | { ok: false; text: string; error: string; usage: TokenUsage };
+type Validation<T> = { ok: true; output: T } | { ok: false; error: string };
+
+/** One model reply: validated output, or the raw text with the reason it failed. */
+type Attempt<T> = { usage: TokenUsage } & (
+  { ok: true; output: T } | { ok: false; text: string; error: string }
+);
 
 /**
  * Asks the model for an object matching `schema`, validates the reply with zod and, if it is
@@ -41,11 +63,13 @@ type Attempt<T> =
 export async function generateStructured<T>(
   request: StructuredRequest<T>,
 ): Promise<StructuredResult<T>> {
+  const call = request.mode === 'prompt' ? promptModeCall : jsonSchemaModeCall;
   const messages: ModelMessage[] = [{ role: 'user', content: request.prompt }];
-  const first = await attempt(request, messages);
+
+  const first = await call(request, messages);
   if (first.ok) return first;
 
-  const second = await attempt(request, [
+  const second = await call(request, [
     ...messages,
     { role: 'assistant', content: first.text },
     { role: 'user', content: repairPrompt(first.error) },
@@ -58,7 +82,8 @@ export async function generateStructured<T>(
   return { output: second.output, usage: addUsage(first.usage, second.usage) };
 }
 
-async function attempt<T>(
+/** The provider gets the schema as the response format; the AI SDK validates the reply. */
+async function jsonSchemaModeCall<T>(
   request: StructuredRequest<T>,
   messages: ModelMessage[],
 ): Promise<Attempt<T>> {
@@ -73,25 +98,51 @@ async function attempt<T>(
   } catch (error) {
     if (!NoObjectGeneratedError.isInstance(error)) throw error;
     const text = error.text ?? '';
+    const validation = validate(request.schema, text);
     return {
       ok: false,
       text,
-      error: validationError(request.schema, text),
+      error: validation.ok ? 'the reply could not be read' : validation.error,
       usage: toTokenUsage(error.usage),
     };
   }
 }
 
-/** A readable reason why `text` does not match `schema`. */
-function validationError(schema: z.ZodType, text: string): string {
+/** No response format at all; the system prompt describes the JSON and CRex validates it. */
+async function promptModeCall<T>(
+  request: StructuredRequest<T>,
+  messages: ModelMessage[],
+): Promise<Attempt<T>> {
+  const result = await generateText({
+    model: request.model,
+    system: `${request.system}\n\n${describeJson(request.schema)}`,
+    messages,
+  });
+  const usage = toTokenUsage(result.totalUsage);
+  const validation = validate(request.schema, result.text);
+  return validation.ok ? { ...validation, usage } : { ...validation, text: result.text, usage };
+}
+
+function describeJson(schema: z.ZodType): string {
+  return [
+    'Reply with only one JSON object, with no other text and no Markdown code fence.',
+    'The object must match this JSON Schema:',
+    JSON.stringify(z.toJSONSchema(schema), null, 2),
+  ].join('\n');
+}
+
+function validate<T>(schema: z.ZodType<T>, text: string): Validation<T> {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch (error) {
-    return `the reply is not valid JSON (${error instanceof Error ? error.message : String(error)})`;
+    const reason = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `the reply is not valid JSON (${reason})` };
   }
   const parsed = schema.safeParse(value);
-  return parsed.success ? 'the reply could not be read' : z.prettifyError(parsed.error);
+  return parsed.success
+    ? { ok: true, output: parsed.data }
+    : { ok: false, error: z.prettifyError(parsed.error) };
 }
 
 function repairPrompt(error: string): string {

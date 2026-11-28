@@ -67,6 +67,12 @@ const VALID: ModelReply = {
   ],
 };
 
+/** Parses as JSON but breaks the schema. */
+const UNKNOWN_SEVERITY = JSON.stringify({
+  ...VALID,
+  findings: [{ ...VALID.findings[0], severity: 'blocker' }],
+});
+
 describe('repair of invalid model output', () => {
   it('repairs invalid JSON once and counts the tokens of both calls', async () => {
     addPullRequest();
@@ -102,11 +108,6 @@ describe('repair of invalid model output', () => {
     expect(github.writeRequests()).toEqual([]);
   });
 
-  const UNKNOWN_SEVERITY = JSON.stringify({
-    ...VALID,
-    findings: [{ ...VALID.findings[0], severity: 'blocker' }],
-  });
-
   it('repairs JSON that parses but breaks the schema', async () => {
     addPullRequest();
     const model = scriptedModel({ text: UNKNOWN_SEVERITY }, { text: JSON.stringify(VALID) });
@@ -131,5 +132,57 @@ describe('repair of invalid model output', () => {
     expect(stderr()).toContain('invalid output');
     expect(stderr()).toMatch(/severity/);
     expect(github.writeRequests()).toEqual([]);
+  });
+});
+
+describe('CREX_AI_STRUCTURED_OUTPUT', () => {
+  it('prompt: sends no response schema and describes the expected JSON in the prompt', async () => {
+    addPullRequest();
+    const model = scriptedModel({ text: JSON.stringify(VALID) });
+    const { io, stdout } = captureIo({ model, extraEnv: { CREX_AI_STRUCTURED_OUTPUT: 'prompt' } });
+
+    const code = await runCli(ARGV, io);
+
+    expect(code).toBe(0);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(model.doGenerateCalls[0]!.responseFormat).toBeUndefined();
+    const [prompt] = promptsSeenBy(model);
+    expect(prompt).toContain('JSON');
+    for (const key of ['summary', 'findings', 'startLine', 'severity', 'confidence']) {
+      expect(prompt).toContain(`"${key}"`);
+    }
+    expect(prompt).toMatch(/critical.*major.*minor/s);
+    expect(stdout()).toContain('reduce without an initial value throws on an empty cart.');
+  });
+
+  it('prompt: repairs output that breaks the schema, still without a response schema', async () => {
+    addPullRequest();
+    const model = scriptedModel(
+      { text: UNKNOWN_SEVERITY, inputTokens: 100, outputTokens: 20 },
+      { text: JSON.stringify(VALID), inputTokens: 50, outputTokens: 7 },
+    );
+    const { io, stdout } = captureIo({ model, extraEnv: { CREX_AI_STRUCTURED_OUTPUT: 'prompt' } });
+
+    const code = await runCli(ARGV, io);
+
+    expect(code).toBe(0);
+    expect(model.doGenerateCalls.map((call) => call.responseFormat)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(stdout()).toContain('Tokens: 150 in / 27 out');
+  });
+
+  it('exits 1 on an unknown value and lists the valid values', async () => {
+    addPullRequest();
+    const model = scriptedModel({ text: JSON.stringify(VALID) });
+    const { io, stderr } = captureIo({ model, extraEnv: { CREX_AI_STRUCTURED_OUTPUT: 'xml' } });
+
+    const code = await runCli(ARGV, io);
+
+    expect(code).toBe(1);
+    expect(stderr()).toMatch(/CREX_AI_STRUCTURED_OUTPUT.*xml.*json-schema.*prompt/s);
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(github.requests).toEqual([]);
   });
 });
