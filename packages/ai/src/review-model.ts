@@ -1,8 +1,10 @@
 import { CATEGORIES, SEVERITIES, type ReviewModel } from '@crex/core';
-import { composeReviewPrompt } from '@crex/prompts';
+import { composeReviewPrompt, composeSummaryMergePrompt } from '@crex/prompts';
+import { generateText } from 'ai';
 import { z } from 'zod';
 import type { AiLanguageModel } from './env';
-import { generateStructured, type StructuredOutputMode } from './structured-output';
+import { contextWindowFromEnv } from './model-catalog';
+import { generateStructured, toTokenUsage, type StructuredOutputMode } from './structured-output';
 
 /** What the model must return for one file group. */
 export const fileGroupReviewSchema = z.object({
@@ -24,9 +26,14 @@ export const fileGroupReviewSchema = z.object({
 export interface ReviewModelOptions {
   /** How the model is asked for JSON. Default: `json-schema`. */
   structuredOutput?: StructuredOutputMode;
+  /** Tokens the model takes in one call. Default: the built-in model catalog, else 32k. */
+  contextWindow?: number;
 }
 
-/** Implements core's model port with the AI SDK, validating and repairing structured output. */
+/**
+ * Implements core's model port with the AI SDK: file group reviews with validated and repaired
+ * structured output, and the plain-text summary merge. One model serves every role in M1.
+ */
 export function createReviewModel(
   model: AiLanguageModel,
   options: ReviewModelOptions = {},
@@ -34,6 +41,7 @@ export function createReviewModel(
   const mode = options.structuredOutput ?? 'json-schema';
   return {
     name: model.modelId,
+    contextWindow: options.contextWindow ?? contextWindowFromEnv({}, model.modelId),
     async reviewFileGroup(request) {
       const { system, prompt } = composeReviewPrompt(request);
       const { output, usage } = await generateStructured({
@@ -45,6 +53,11 @@ export function createReviewModel(
         prompt,
       });
       return { summary: output.summary, findings: output.findings, usage };
+    },
+    async mergeSummaries(request) {
+      const { system, prompt } = composeSummaryMergePrompt(request);
+      const result = await generateText({ model, system, prompt });
+      return { summary: result.text.trim(), usage: toTokenUsage(result.totalUsage) };
     },
   };
 }

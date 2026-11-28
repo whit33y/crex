@@ -10,15 +10,16 @@ import type {
   ReviewFile,
   VcsProvider,
 } from '@crex/core';
+import { groupFiles } from './grouping';
 
 /**
  * Level 1 context: the diff and the full changed files, read through the VCS API at the head
- * commit. In M1 every reviewable file goes into one file group.
+ * commit, split into file groups that fit the token budget of one model call.
  */
 export function createApiContextProvider(vcs: VcsProvider): ContextProvider {
   return {
     level: 1,
-    async prepare({ pullRequest }: ContextInput): Promise<ReviewContext> {
+    async prepare({ pullRequest, groupTokenBudget }: ContextInput): Promise<ReviewContext> {
       const changed = await vcs.getChangedFiles(pullRequest.ref);
       const files: ReviewFile[] = [];
       const notReviewed: NotReviewedFile[] = [];
@@ -35,7 +36,8 @@ export function createApiContextProvider(vcs: VcsProvider): ContextProvider {
         files.push({ path: file.path, status: file.status, patch: file.patch, content });
       }
 
-      return { groups: files.length > 0 ? [{ files }] : [], notReviewed };
+      const grouped = groupFiles(files, groupTokenBudget);
+      return { groups: grouped.groups, notReviewed: [...notReviewed, ...grouped.notReviewed] };
     },
   };
 }

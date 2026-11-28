@@ -36,6 +36,8 @@ export interface VcsProvider {
 
 export interface ContextInput {
   pullRequest: PullRequest;
+  /** Estimated tokens the files of one file group may take (D38). */
+  groupTokenBudget: number;
 }
 
 /** What the model gets to see for a review run, split into file groups. */
@@ -63,6 +65,19 @@ export interface FileGroupReview {
   usage: TokenUsage;
 }
 
+export interface SummaryMergeRequest {
+  pullRequest: PullRequest;
+  /** One short summary per file group, in group order. */
+  summaries: string[];
+  settings: ReviewSettings;
+}
+
+export interface MergedSummary {
+  /** 2–5 sentences on what the whole pull request changes. */
+  summary: string;
+  usage: TokenUsage;
+}
+
 /**
  * Core's own model port. Core must not import the AI SDK, so the AI package implements this
  * on top of it, and tests plug a mock language model in behind it.
@@ -70,5 +85,9 @@ export interface FileGroupReview {
 export interface ReviewModel {
   /** Name shown to people, e.g. in the summary comment footer. */
   readonly name: string;
+  /** Tokens the model takes in one call; file groups are sized from it. */
+  readonly contextWindow: number;
   reviewFileGroup(request: FileGroupReviewRequest): Promise<FileGroupReview>;
+  /** The `summary` role: merges the summaries of several file groups into one. */
+  mergeSummaries(request: SummaryMergeRequest): Promise<MergedSummary>;
 }

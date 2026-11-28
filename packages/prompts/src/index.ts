@@ -3,11 +3,11 @@
  * M1 has only the base prompt; see docs/03-specyfikacja-mvp.md (6, 11) and D23.
  */
 import { FOCUS_AREAS, type FileGroupReviewRequest, type ReviewFile } from '@crex/core';
+import { renderHunks } from './hunks';
+import { neutralize, UNTRUSTED_TAG, type ComposedPrompt } from './untrusted';
 
-export interface ComposedPrompt {
-  system: string;
-  prompt: string;
-}
+export type { ComposedPrompt } from './untrusted';
+export { composeSummaryMergePrompt } from './summary-merge';
 
 const FOCUS_DESCRIPTIONS: Record<(typeof FOCUS_AREAS)[number], string> = {
   security: 'security (injection, authorization, secrets, unsafe input handling)',
@@ -17,8 +17,6 @@ const FOCUS_DESCRIPTIONS: Record<(typeof FOCUS_AREAS)[number], string> = {
   tests: 'tests (missing or weak tests for changed behaviour)',
   style: 'style (naming, formatting, idioms)',
 };
-
-const UNTRUSTED_TAG = 'untrusted_pull_request_data';
 
 /** Builds the base prompt for reviewing one file group. */
 export function composeReviewPrompt(request: FileGroupReviewRequest): ComposedPrompt {
@@ -64,6 +62,10 @@ export function composeReviewPrompt(request: FileGroupReviewRequest): ComposedPr
 
 function renderFile(file: ReviewFile): string {
   const parts = [`<file path="${neutralize(file.path)}" status="${file.status}">`];
+  if (file.hunks) {
+    parts.push(neutralize(renderHunks(file.hunks)), '</file>');
+    return parts.join('\n');
+  }
   parts.push('<diff>', neutralize(file.patch), '</diff>');
   if (file.content !== null) {
     parts.push('<content>', neutralize(withLineNumbers(file.content)), '</content>');
@@ -77,9 +79,4 @@ export function withLineNumbers(content: string): string {
   const lines = content.endsWith('\n') ? content.slice(0, -1).split('\n') : content.split('\n');
   const width = String(lines.length).length;
   return lines.map((line, i) => `${String(i + 1).padStart(width)} | ${line}`).join('\n');
-}
-
-/** Stops untrusted text from closing the untrusted-data block early. */
-function neutralize(text: string): string {
-  return text.replaceAll(`</${UNTRUSTED_TAG}`, `<\\/${UNTRUSTED_TAG}`);
 }

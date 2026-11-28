@@ -39,8 +39,27 @@ export interface ReviewFile {
   path: string;
   status: ChangedFileStatus;
   patch: string;
-  /** Full content at the head commit; `null` for a removed file. */
+  /** Full content at the head commit; `null` for a removed file or a file sent as hunks. */
   content: string | null;
+  /**
+   * Set when the file is too large for a file group on its own (D38): its diff hunks with
+   * surrounding lines, numbered by the new version of the file, shown instead of the patch and
+   * the full content.
+   */
+  hunks?: HunkExcerpt[];
+}
+
+/** One line of a hunk excerpt. */
+export interface ExcerptLine {
+  kind: 'context' | 'added' | 'removed';
+  /** Line number in the new version of the file; `null` for a removed line. */
+  newLine: number | null;
+  text: string;
+}
+
+/** A diff hunk, or several close ones, with the lines around it. */
+export interface HunkExcerpt {
+  lines: ExcerptLine[];
 }
 
 /** A set of files reviewed together in one model call. */

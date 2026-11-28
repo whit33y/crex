@@ -1,4 +1,9 @@
-import { createModelFromEnv, createReviewModel, structuredOutputModeFromEnv } from '@crex/ai';
+import {
+  contextWindowFromEnv,
+  createModelFromEnv,
+  createReviewModel,
+  structuredOutputModeFromEnv,
+} from '@crex/ai';
 import { defaultReviewSettings } from '@crex/config';
 import { createApiContextProvider } from '@crex/context';
 import {
@@ -36,8 +41,10 @@ export async function review(command: ReviewCommand, io: CliIo): Promise<number>
       baseUrl: io.env.GITHUB_API_URL || GITHUB_API_URL,
       throttleAndRetry: io.githubThrottleAndRetry ?? true,
     });
-    const model = createReviewModel(io.model ?? createModelFromEnv(io.env).model, {
+    const languageModel = io.model ?? createModelFromEnv(io.env).model;
+    const model = createReviewModel(languageModel, {
       structuredOutput: structuredOutputModeFromEnv(io.env),
+      contextWindow: contextWindowFromEnv(io.env, languageModel.modelId),
     });
 
     const outcome = await performReviewRun(

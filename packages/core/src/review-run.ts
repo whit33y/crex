@@ -39,15 +39,25 @@ export interface CompletedReviewRun {
 export type ReviewRunOutcome = CompletedReviewRun;
 
 /**
+ * Share of the model's context window one file group may fill (D38). The rest is left for the
+ * instructions, the pull request description and the model's reply.
+ */
+export const GROUP_SHARE_OF_CONTEXT_WINDOW = 0.6;
+
+/**
  * One review run over a pull request: read it, build the context, ask the model about each
- * file group and collect the result. Publishing is left to the caller.
+ * file group, merge the group summaries when there are several, and collect the result.
+ * Publishing is left to the caller.
  */
 export async function performReviewRun(
   deps: ReviewRunDeps,
   input: ReviewRunInput,
 ): Promise<ReviewRunOutcome> {
   const pullRequest = await deps.vcs.getPullRequest(input.pr);
-  const context = await deps.context.prepare({ pullRequest });
+  const context = await deps.context.prepare({
+    pullRequest,
+    groupTokenBudget: Math.floor(deps.model.contextWindow * GROUP_SHARE_OF_CONTEXT_WINDOW),
+  });
 
   const findings: Finding[] = [];
   const summaries: string[] = [];
@@ -65,10 +75,22 @@ export async function performReviewRun(
     usage.outputTokens += result.usage.outputTokens;
   }
 
+  let summary = summaries[0] ?? '';
+  if (summaries.length > 1) {
+    const merged = await deps.model.mergeSummaries({
+      pullRequest,
+      summaries,
+      settings: input.settings,
+    });
+    summary = merged.summary;
+    usage.inputTokens += merged.usage.inputTokens;
+    usage.outputTokens += merged.usage.outputTokens;
+  }
+
   return {
     status: 'completed',
     pullRequest,
-    summary: summaries.join(' '),
+    summary,
     findings,
     placement: placeFindings(findings, [
       ...context.groups.flatMap((group) => group.files),

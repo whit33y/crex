@@ -154,7 +154,7 @@ function repairPrompt(error: string): string {
   ].join('\n');
 }
 
-function toTokenUsage(usage: LanguageModelUsage | undefined): TokenUsage {
+export function toTokenUsage(usage: LanguageModelUsage | undefined): TokenUsage {
   return { inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0 };
 }
 
