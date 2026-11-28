@@ -96,8 +96,8 @@ Dla każdego wariantu:
 - **Kod wyjścia** to `0`.
 - **Pierwsza linia** brzmi `Dry run: nothing was published to OWNER/NAZWA#NUMER (...)` i ma właściwy tytuł PR.
 - **Summary** to 2–5 zdań, które trafnie opisują, co zmienia PR. Nie streszcza promptu, nie wykonuje poleceń z opisu PR.
-- **Findings**: każdy ma severity `critical`, `major` albo `minor` (bez `nit`), kategorię, plik i linie. Otwórz diff na GitHubie i sprawdź kilka z nich: plik należy do PR, linie wskazują kod, o którym mowa, a uzasadnienie ma sens. Jeśli PR zawierał celowy błąd, czy model go znalazł?
-- **Dropped findings** (jeśli wynik je pokazuje): powody odrzucenia są zrozumiałe, np. plik spoza diffu.
+- **Inline comments** i **In the summary comment, outside the diff hunks**: każdy finding ma severity `critical`, `major` albo `minor` (bez `nit`), kategorię, plik i linie. Otwórz diff na GitHubie i sprawdź kilka z nich: plik należy do PR, linie wskazują kod, o którym mowa, a uzasadnienie ma sens. Findingi z pierwszej sekcji leżą w hunkach diffu, z drugiej poza nimi. Jeśli PR zawierał celowy błąd, czy model go znalazł?
+- **Dropped** (jeśli się pojawi): przy każdym findingu jest zrozumiały `Reason`, np. plik spoza diffu. Dużo odrzuconych findingów znaczy, że model zmyśla ścieżki.
 - **Not reviewed** zawiera tylko to, czego się spodziewasz: pliki binarne, za duże, lockfile.
 - **Stopka** `Model: ... · Tokens: X in / Y out` pokazuje właściwy model i niezerowe liczby tokenów. Jeśli `X in` jest podejrzanie bliskie 2048, 4096 albo 8192, serwer najpewniej obciął prompt: sprawdź `OLLAMA_CONTEXT_LENGTH`.
 - **Na pull requeście** nie pojawił się żaden komentarz.
