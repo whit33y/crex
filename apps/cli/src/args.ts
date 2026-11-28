@@ -18,7 +18,8 @@ export const USAGE = `Usage: crex <command> [options]
 Commands:
   serve [--no-migrate]   Start the server (API, webhooks, UI). Applies migrations first.
   migrate                Apply pending database migrations.
-  review                 Run a review on one pull request.
+  review                 Run a review on one pull request. In GitHub Actions it needs no
+                         flags: the pull request comes from the event payload.
     --repo owner/name    Repository of the pull request (local mode).
     --pr N               Pull request number (local mode, together with --repo).
     --dry-run            Print the result instead of publishing it.
@@ -26,7 +27,8 @@ Commands:
   help                   Show this help.
 
 Review environment:
-  CREX_VCS_TOKEN         GitHub token.
+  CREX_VCS_TOKEN         GitHub token (required in local mode; overrides GITHUB_TOKEN).
+  GITHUB_TOKEN           GitHub token in GitHub Actions.
   CREX_AI_PROVIDER       openai | anthropic | google | azure | openai-compatible | ollama
   CREX_AI_MODEL          Model id (deployment name for azure).
   CREX_AI_API_KEY        API key (provider default variables are not read; optional for
