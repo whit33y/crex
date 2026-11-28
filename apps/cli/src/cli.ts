@@ -3,13 +3,16 @@ import pkg from '../package.json' with { type: 'json' };
 import { parseCommand, USAGE, UsageError } from './args';
 import { review } from './review';
 
+/** Environment variables as the process sees them. */
+export type Env = Record<string, string | undefined>;
+
 export interface TextOutput {
   write(chunk: string): unknown;
 }
 
 /** Everything `crex` takes from the outside world; tests pass fakes. */
 export interface CliIo {
-  env: Record<string, string | undefined>;
+  env: Env;
   stdout: TextOutput;
   stderr: TextOutput;
   /** Language model to use instead of building one from CREX_AI_* (tests pass a mock). */

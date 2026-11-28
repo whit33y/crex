@@ -1,18 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { PrRef } from '@crex/core';
-import { GITHUB_API_URL } from '@crex/vcs';
-
-type Env = Record<string, string | undefined>;
-
-/** Which pull request `crex review` works on and how it reaches GitHub. */
-export interface GitHubReviewTarget {
-  pr: PrRef;
-  token: string;
-  /** REST API root from `GITHUB_API_URL`; on GitHub Enterprise Server it points at the instance. */
-  apiUrl: string;
-  /** Login behind the token when known without asking GitHub. */
-  login?: string;
-}
+import type { Env } from './cli';
+import { githubApiUrl, vcsToken, type GitHubReviewTarget } from './github-target';
 
 /** The user behind the Actions GITHUB_TOKEN; its comments carry this login. */
 export const GITHUB_ACTIONS_BOT = 'github-actions[bot]';
@@ -66,8 +55,8 @@ export function readActionsRun(env: Env): ActionsRun {
       reason: `${ref} comes from a fork (${headRepo ?? 'deleted repository'}). In GitHub Actions a job for a fork's pull request gets no secrets and a read-only token, so CRex does not review it.`,
     };
 
-  const vcsToken = env.CREX_VCS_TOKEN?.trim();
-  const token = vcsToken || env.GITHUB_TOKEN?.trim();
+  const dedicatedToken = vcsToken(env);
+  const token = dedicatedToken ?? env.GITHUB_TOKEN?.trim();
   if (!token)
     throw new ActionsEnvironmentError(
       'GITHUB_TOKEN is not set. Add `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` to the env of the crex review step, or set CREX_VCS_TOKEN.',
@@ -77,10 +66,12 @@ export function readActionsRun(env: Env): ActionsRun {
     kind: 'review',
     target: {
       pr,
-      token,
-      apiUrl: env.GITHUB_API_URL || GITHUB_API_URL,
-      // GITHUB_TOKEN is an installation token: `GET /user` answers 403, but its user is fixed.
-      ...(vcsToken ? {} : { login: GITHUB_ACTIONS_BOT }),
+      connection: {
+        token,
+        baseUrl: githubApiUrl(env),
+        // GITHUB_TOKEN is an installation token: `GET /user` answers 403, but its user is fixed.
+        ...(dedicatedToken ? {} : { login: GITHUB_ACTIONS_BOT }),
+      },
     },
   };
 }

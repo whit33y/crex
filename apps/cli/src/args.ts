@@ -1,15 +1,10 @@
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
-
-export interface ReviewTarget {
-  owner: string;
-  name: string;
-  pr: number;
-}
+import type { PrRef } from '@crex/core';
 
 export type Command =
   | { name: 'serve'; migrate: boolean }
   | { name: 'migrate' }
-  | { name: 'review'; target?: ReviewTarget; dryRun: boolean }
+  | { name: 'review'; target?: PrRef; dryRun: boolean }
   | { name: 'version' }
   | { name: 'help' };
 
@@ -105,7 +100,7 @@ function parseReview(values: Record<string, unknown>): Command {
 
   return {
     name: 'review',
-    target: { owner: match[1]!, name: match[2]!, pr: Number(pr) },
+    target: { repo: { owner: match[1]!, name: match[2]! }, number: Number(pr) },
     dryRun,
   };
 }
