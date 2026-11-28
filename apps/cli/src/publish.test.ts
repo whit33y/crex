@@ -307,6 +307,27 @@ describe('crex review publishes the review run', () => {
     expect(github.writeRequests()).toEqual([]);
   });
 
+  it('skips a pull request from a fork: no model call, nothing published, exit 0', async () => {
+    github.addPullRequest({
+      owner: 'acme',
+      repo: 'shop',
+      number: 7,
+      headRepo: 'mallory/shop',
+      files: [{ path: 'src/cart.ts', patch: '@@ -0,0 +1 @@\n+line 1', content: 'line 1\n' }],
+    });
+    const model = replyingModel({ summary: 'Should not run.', findings: [] });
+    const { io, stdout, stderr } = captureIo({ model });
+
+    const code = await runCli(REVIEW, io);
+
+    expect(stderr()).toBe('');
+    expect(code).toBe(0);
+    expect(stdout()).toMatch(/skipped/i);
+    expect(stdout()).toMatch(/fork/i);
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(github.writeRequests()).toEqual([]);
+  });
+
   it('skips the pull request review when no finding sits inside a hunk', async () => {
     addCartPullRequest();
     const model = replyingModel({ summary: 'Changes the cart.', findings: [] });

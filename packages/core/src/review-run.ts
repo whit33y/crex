@@ -62,6 +62,10 @@ export async function performReviewRun(
   input: ReviewRunInput,
 ): Promise<ReviewRunOutcome> {
   const pullRequest = await deps.vcs.getPullRequest(input.pr);
+  if (pullRequest.isFork) {
+    // Reviewing forks needs server mode (M2); no configuration turns this on.
+    return { status: 'skipped', pullRequest, reason: 'the pull request comes from a fork' };
+  }
   const config = await deps.config.load(pullRequest);
 
   const skipReason = reasonToSkip(pullRequest, config.triggers);
