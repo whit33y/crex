@@ -9,5 +9,17 @@
   },
   "scripts": {
     "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@ai-sdk/provider": "^4.0.39",
+    "msw": "^3.0.8"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.110",
+    "@ai-sdk/openai-compatible": "^3.0.96",
+    "@crex/core": "workspace:*",
+    "@crex/prompts": "workspace:*",
+    "ai": "^7.0.183",
+    "zod": "^4.6.7"
   }
 }
