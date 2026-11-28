@@ -1,0 +1,108 @@
+/** A repository on a VCS provider, e.g. `whit33y/crex`. */
+export interface RepoRef {
+  owner: string;
+  name: string;
+}
+
+/** A pull request within a repository. */
+export interface PrRef {
+  repo: RepoRef;
+  number: number;
+}
+
+/** The pull request as a review run sees it. Title, description and code are untrusted data. */
+export interface PullRequest {
+  ref: PrRef;
+  title: string;
+  description: string;
+  author: string;
+  isDraft: boolean;
+  baseSha: string;
+  headSha: string;
+  /** The head branch lives in a different repository than the base. */
+  isFork: boolean;
+}
+
+export type ChangedFileStatus = 'added' | 'modified' | 'removed' | 'renamed';
+
+/** One file changed by the pull request, as reported by the VCS. */
+export interface ChangedFile {
+  path: string;
+  previousPath?: string;
+  status: ChangedFileStatus;
+  /** Unified diff hunks. `null` when the VCS gives no patch (binary or too large). */
+  patch: string | null;
+}
+
+/** A changed file prepared for the model: its patch and its full content at the head commit. */
+export interface ReviewFile {
+  path: string;
+  status: ChangedFileStatus;
+  patch: string;
+  /** Full content at the head commit; `null` for a removed file. */
+  content: string | null;
+}
+
+/** A set of files reviewed together in one model call. */
+export interface FileGroup {
+  files: ReviewFile[];
+}
+
+/** A changed file that never reached the model, with the reason. */
+export interface NotReviewedFile {
+  path: string;
+  reason: string;
+}
+
+export const SEVERITIES = ['critical', 'major', 'minor', 'nit'] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+export const CATEGORIES = [
+  'security',
+  'bug',
+  'performance',
+  'maintainability',
+  'tests',
+  'style',
+  'docs',
+  'requirements',
+] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/** A single issue the model reports. Lines refer to the new version of the file. */
+export interface Finding {
+  file: string;
+  startLine: number;
+  endLine: number;
+  severity: Severity;
+  category: Category;
+  /** One sentence. */
+  title: string;
+  /** Markdown reasoning. */
+  body: string;
+  /** 0..1 */
+  confidence: number;
+}
+
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export const FOCUS_AREAS = [
+  'security',
+  'bugs',
+  'performance',
+  'maintainability',
+  'tests',
+  'style',
+] as const;
+export type FocusArea = (typeof FOCUS_AREAS)[number];
+export type FocusWeight = 'off' | 'low' | 'medium' | 'high';
+
+/** The part of the effective config that shapes what the model is asked. */
+export interface ReviewSettings {
+  /** Language of comments and the summary, e.g. `en` or `pl`. */
+  language: string;
+  focus: Record<FocusArea, FocusWeight>;
+}
