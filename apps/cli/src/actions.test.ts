@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { createFakeGitHub, type FakeGitHub } from './testing/fake-github';
+import { useFakeGitHub, type FakeGitHub } from './testing/fake-github';
 import { replyingModel } from './testing/mock-model';
 
 /**
@@ -11,18 +11,6 @@ import { replyingModel } from './testing/mock-model';
  * and an event file. Assertions look only at what reached the fake GitHub, the log and the exit
  * code.
  */
-
-/** Runs one fake GitHub for the tests of the enclosing `describe`. */
-function useFakeGitHub(baseUrl?: string) {
-  const fake = createFakeGitHub(baseUrl);
-  beforeAll(() => fake.listen());
-  afterEach(() => {
-    expect(fake.unhandledRequests.map((r) => `${r.method} ${r.url.href}`)).toEqual([]);
-    fake.reset();
-  });
-  afterAll(() => fake.close());
-  return fake;
-}
 
 const eventDir = mkdtempSync(join(tmpdir(), 'crex-actions-'));
 afterAll(() => rmSync(eventDir, { recursive: true, force: true }));

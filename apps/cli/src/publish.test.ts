@@ -1,6 +1,6 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { createFakeGitHub } from './testing/fake-github';
+import { useFakeGitHub } from './testing/fake-github';
 import { failingModel, replyingModel, type ModelFinding } from './testing/mock-model';
 
 /**
@@ -8,16 +8,7 @@ import { failingModel, replyingModel, type ModelFinding } from './testing/mock-m
  * assertions look only at what reached the fake GitHub, stdout, stderr and the exit code.
  */
 
-const github = createFakeGitHub();
-beforeAll(() => github.listen());
-afterEach(() => {
-  expect(github.unhandledRequests.map((r) => `${r.method} ${r.url.href}`)).toEqual([]);
-  expect(github.writeRequests().map((r) => r.body)).not.toContainEqual(
-    expect.stringMatching(/APPROVE|REQUEST_CHANGES/),
-  );
-  github.reset();
-});
-afterAll(() => github.close());
+const github = useFakeGitHub();
 
 function captureIo(overrides: Partial<CliIo> = {}) {
   const out: string[] = [];

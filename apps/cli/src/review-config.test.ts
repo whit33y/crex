@@ -1,6 +1,6 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { createFakeGitHub, type FakeFile, type FakePullRequest } from './testing/fake-github';
+import { useFakeGitHub, type FakeFile, type FakePullRequest } from './testing/fake-github';
 import { promptsSeenBy, replyingModel } from './testing/mock-model';
 
 /**
@@ -9,13 +9,7 @@ import { promptsSeenBy, replyingModel } from './testing/mock-model';
  * and the exit code.
  */
 
-const github = createFakeGitHub();
-beforeAll(() => github.listen());
-afterEach(() => {
-  expect(github.unhandledRequests.map((r) => `${r.method} ${r.url.href}`)).toEqual([]);
-  github.reset();
-});
-afterAll(() => github.close());
+const github = useFakeGitHub();
 
 const BASE = 'base111';
 const HEAD = 'head222';

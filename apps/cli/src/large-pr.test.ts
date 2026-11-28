@@ -1,6 +1,6 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { createFakeGitHub, type FakeFile } from './testing/fake-github';
+import { useFakeGitHub, type FakeFile } from './testing/fake-github';
 import { fileGroupPrompts, groupAwareModel, summaryMergePrompts } from './testing/mock-model';
 
 /**
@@ -9,13 +9,7 @@ import { fileGroupPrompts, groupAwareModel, summaryMergePrompts } from './testin
  * the exit code.
  */
 
-const github = createFakeGitHub();
-beforeAll(() => github.listen());
-afterEach(() => {
-  expect(github.unhandledRequests.map((r) => `${r.method} ${r.url.href}`)).toEqual([]);
-  github.reset();
-});
-afterAll(() => github.close());
+const github = useFakeGitHub();
 
 function captureIo(overrides: Partial<CliIo> & { extraEnv?: Record<string, string> } = {}) {
   const { extraEnv, ...rest } = overrides;

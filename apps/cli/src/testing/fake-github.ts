@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 
 /**
  * An in-memory GitHub served by msw, for seam 1 tests. It knows only the endpoints CRex uses;
@@ -308,3 +309,22 @@ function toApiComment(comment: FakeIssueComment) {
 }
 
 export type FakeGitHub = ReturnType<typeof createFakeGitHub>;
+
+/**
+ * Runs one fake GitHub for the tests of the enclosing file or `describe`. After every test it
+ * checks what every seam 1 test must hold: no request the fake does not know, and no pull
+ * request review that approves or requests changes (D37).
+ */
+export function useFakeGitHub(baseUrl?: string): FakeGitHub {
+  const fake = createFakeGitHub(baseUrl);
+  beforeAll(() => fake.listen());
+  afterEach(() => {
+    expect(fake.unhandledRequests.map((r) => `${r.method} ${r.url.href}`)).toEqual([]);
+    expect(fake.writeRequests().map((r) => r.body)).not.toContainEqual(
+      expect.stringMatching(/APPROVE|REQUEST_CHANGES/),
+    );
+    fake.reset();
+  });
+  afterAll(() => fake.close());
+  return fake;
+}

@@ -1,6 +1,6 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { createFakeGitHub } from './testing/fake-github';
+import { useFakeGitHub } from './testing/fake-github';
 import { promptsSeenBy, scriptedModel, type ModelReply } from './testing/mock-model';
 
 /**
@@ -9,13 +9,7 @@ import { promptsSeenBy, scriptedModel, type ModelReply } from './testing/mock-mo
  * and requests to GitHub.
  */
 
-const github = createFakeGitHub();
-beforeAll(() => github.listen());
-afterEach(() => {
-  expect(github.unhandledRequests.map((r) => `${r.method} ${r.url.href}`)).toEqual([]);
-  github.reset();
-});
-afterAll(() => github.close());
+const github = useFakeGitHub();
 
 const ARGV = ['review', '--repo', 'acme/shop', '--pr', '7', '--dry-run'];
 
