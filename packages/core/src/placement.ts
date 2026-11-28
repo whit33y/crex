@@ -1,3 +1,4 @@
+import { parseHunkHeader, type HunkLines } from './diff';
 import type { Finding, PlacedFindings } from './domain';
 
 /** A changed file as placement sees it: its unified diff hunks, or `null` without a patch. */
@@ -5,14 +6,6 @@ export interface DiffFile {
   path: string;
   patch: string | null;
 }
-
-/** The new-file line range of one hunk; empty when `count` is 0 (a pure deletion). */
-interface HunkRange {
-  start: number;
-  count: number;
-}
-
-const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 
 export const NOT_IN_DIFF = 'the file is not part of the pull request diff';
 export const IGNORED = 'the file matches an ignore pattern (defaults or review.ignore)';
@@ -47,16 +40,10 @@ export function placeFindings(
   return placed;
 }
 
-function parseHunks(patch: string): HunkRange[] {
-  const hunks: HunkRange[] = [];
-  for (const line of patch.split('\n')) {
-    const match = HUNK_HEADER.exec(line);
-    if (!match) continue;
-    hunks.push({ start: Number(match[1]), count: match[2] === undefined ? 1 : Number(match[2]) });
-  }
-  return hunks;
+function parseHunks(patch: string): HunkLines[] {
+  return patch.split('\n').flatMap((line) => parseHunkHeader(line) ?? []);
 }
 
-function hunkContaining(hunks: HunkRange[], line: number): HunkRange | undefined {
-  return hunks.find((hunk) => line >= hunk.start && line < hunk.start + hunk.count);
+function hunkContaining(hunks: HunkLines[], line: number): HunkLines | undefined {
+  return hunks.find((hunk) => line >= hunk.first && line <= hunk.last);
 }

@@ -8,6 +8,8 @@ import { createCrexYamlSource } from '@crex/config';
 import { createApiContextProvider } from '@crex/context';
 import {
   composePublication,
+  formatLineRange,
+  formatModelFooter,
   performReviewRun,
   type CompletedReviewRun,
   type Finding,
@@ -98,7 +100,7 @@ function localReview(target: ReviewTarget, env: CliIo['env']): GitHubReviewTarge
 }
 
 function formatDryRun(outcome: CompletedReviewRun): string {
-  const { pullRequest, usage } = outcome;
+  const { pullRequest } = outcome;
   const { repo, number } = pullRequest.ref;
   const lines = [
     `Dry run: nothing was published to ${repo.owner}/${repo.name}#${number} (${pullRequest.title}).`,
@@ -128,21 +130,14 @@ function formatDryRun(outcome: CompletedReviewRun): string {
     lines.push('', `Not reviewed (${outcome.notReviewed.length})`);
     lines.push(...outcome.notReviewed.map((file) => `- ${file.path}: ${file.reason}`));
   }
-  lines.push(
-    '',
-    `Model: ${outcome.model} · Tokens: ${usage.inputTokens} in / ${usage.outputTokens} out`,
-  );
+  lines.push('', formatModelFooter(outcome.model, outcome.usage));
   return `${lines.join('\n')}\n`;
 }
 
 function formatFinding(finding: Finding): string[] {
-  const range =
-    finding.startLine === finding.endLine
-      ? `${finding.startLine}`
-      : `${finding.startLine}-${finding.endLine}`;
   return [
     '',
-    `- [${finding.severity}] ${finding.category} · ${finding.file}:${range}`,
+    `- [${finding.severity}] ${finding.category} · ${finding.file}:${formatLineRange(finding)}`,
     `  ${finding.title}`,
     ...finding.body.split('\n').map((line) => (line ? `    ${line}` : '')),
   ];

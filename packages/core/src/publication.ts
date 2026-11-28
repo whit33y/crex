@@ -1,4 +1,10 @@
-import { SEVERITIES, type Finding, type InlineComment, type Publication } from './domain';
+import {
+  SEVERITIES,
+  type Finding,
+  type InlineComment,
+  type Publication,
+  type TokenUsage,
+} from './domain';
 import type { CompletedReviewRun } from './review-run';
 
 /**
@@ -37,7 +43,7 @@ function composeSummaryComment(run: CompletedReviewRun): string {
         '### Findings outside the changed lines',
         ...outsideHunks.map(
           (finding) =>
-            `- \`${finding.file}:${lineRange(finding)}\` ${findingHeading(finding)}\n\n${indent(finding.body)}`,
+            `- \`${finding.file}:${formatLineRange(finding)}\` ${findingHeading(finding)}\n\n${indent(finding.body)}`,
         ),
       ].join('\n\n'),
     );
@@ -52,9 +58,7 @@ function composeSummaryComment(run: CompletedReviewRun): string {
     );
   }
 
-  sections.push(
-    `---\n<sub>Model: ${run.model} · Tokens: ${run.usage.inputTokens} in / ${run.usage.outputTokens} out</sub>`,
-  );
+  sections.push(`---\n<sub>${formatModelFooter(run.model, run.usage)}</sub>`);
   return `${sections.join('\n\n')}\n`;
 }
 
@@ -72,7 +76,13 @@ function findingHeading(finding: Finding): string {
   return `**[${finding.severity}] ${finding.category}:** ${finding.title}`;
 }
 
-function lineRange(finding: Finding): string {
+/** The model and the tokens of a review run, e.g. `Model: m · Tokens: 100 in / 20 out`. */
+export function formatModelFooter(model: string, usage: TokenUsage): string {
+  return `Model: ${model} · Tokens: ${usage.inputTokens} in / ${usage.outputTokens} out`;
+}
+
+/** The lines of a finding, e.g. `12` or `12-15`. */
+export function formatLineRange(finding: Finding): string {
   const start = Math.min(finding.startLine, finding.endLine);
   const end = Math.max(finding.startLine, finding.endLine);
   return start === end ? `${start}` : `${start}-${end}`;

@@ -4,6 +4,7 @@
  */
 import { matchesPath } from '@crex/config';
 import {
+  fileLines,
   FOCUS_AREAS,
   type FileGroupRequest,
   type PathInstructions,
@@ -104,7 +105,7 @@ function renderFile(file: ReviewFile, index: number): string {
 
 /** Prefixes each line with its 1-based number, e.g. `  12 | code`. */
 export function withLineNumbers(content: string): string {
-  const lines = content.endsWith('\n') ? content.slice(0, -1).split('\n') : content.split('\n');
+  const lines = fileLines(content);
   const width = String(lines.length).length;
   return lines.map((line, i) => `${String(i + 1).padStart(width)} | ${line}`).join('\n');
 }
