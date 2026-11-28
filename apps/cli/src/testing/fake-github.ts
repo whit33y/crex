@@ -265,6 +265,19 @@ export function createFakeGitHub(baseUrl: string = API) {
       authenticatedUser = login;
     },
 
+    /**
+     * Makes GitHub answer every `method` request to `path` (an msw path such as
+     * `/repos/:owner/:repo/issues/:number/comments`) with a server error, until `reset`.
+     */
+    failOn(method: 'get' | 'post' | 'patch', path: string, status = 500) {
+      server.use(
+        http[method](`${baseUrl}${path}`, async ({ request }) => {
+          record(request, method === 'get' ? undefined : await request.text());
+          return HttpResponse.json({ message: 'Server Error' }, { status });
+        }),
+      );
+    },
+
     addPullRequest(pr: FakePullRequest) {
       const full = {
         title: 'Change something',

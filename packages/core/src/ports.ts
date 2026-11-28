@@ -25,7 +25,8 @@ export interface VcsProvider {
   getFile(repo: RepoRef, path: string, sha: string): Promise<string | null>;
   /**
    * Sends the publication: the inline comments as one provider review that neither approves
-   * nor requests changes, then the summary comment through `upsertSummaryComment`.
+   * nor requests changes, then the summary comment as `upsertSummaryComment` does. Every read
+   * happens before the first write, so a failed read leaves nothing on the pull request.
    */
   publish(pr: PrRef, publication: Publication): Promise<void>;
   /**

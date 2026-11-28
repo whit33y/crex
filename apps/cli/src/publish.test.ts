@@ -248,6 +248,36 @@ describe('crex review publishes the review run', () => {
     expect(github.writeRequests()).toEqual([]);
   });
 
+  it('posts nothing when reading the existing comments fails', async () => {
+    addCartPullRequest();
+    github.failOn('get', '/repos/:owner/:repo/issues/:number/comments');
+    const model = replyingModel({ summary: 'Changes the cart.', findings: [finding()] });
+    const { io, stderr } = captureIo({ model });
+
+    const code = await runCli(REVIEW, io);
+
+    expect(code).toBe(1);
+    expect(stderr()).toContain('GET /repos/acme/shop/issues/7/comments');
+    expect(github.writeRequests()).toEqual([]);
+  });
+
+  it('posts nothing when GitHub cannot tell who the token belongs to', async () => {
+    addCartPullRequest();
+    github.addComment('acme', 'shop', 7, {
+      author: 'crex-bot',
+      body: '<!-- crex:summary -->\nAn earlier summary.',
+    });
+    github.failOn('get', '/user');
+    const model = replyingModel({ summary: 'Changes the cart.', findings: [finding()] });
+    const { io, stderr } = captureIo({ model });
+
+    const code = await runCli(REVIEW, io);
+
+    expect(code).toBe(1);
+    expect(stderr()).toContain('GET /user');
+    expect(github.writeRequests()).toEqual([]);
+  });
+
   it('skips the pull request review when no finding sits inside a hunk', async () => {
     addCartPullRequest();
     const model = replyingModel({ summary: 'Changes the cart.', findings: [] });

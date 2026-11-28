@@ -58,28 +58,39 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
   const authenticatedLogin = () =>
     (identity ??= options.login ? Promise.resolve(options.login) : whoAmI(octokit));
 
-  const upsertSummaryComment = async (pr: PrRef, body: string): Promise<void> => {
-    const owner = pr.repo.owner;
-    const repo = pr.repo.name;
-    const markedBody = `${SUMMARY_COMMENT_MARKER}\n${body}`;
+  /** The id of the summary comment an earlier review run left under this identity, if any. */
+  const findOwnSummaryComment = async (pr: PrRef): Promise<number | undefined> => {
     const comments = await call(() =>
       octokit.paginate(octokit.rest.issues.listComments, {
-        owner,
-        repo,
+        owner: pr.repo.owner,
+        repo: pr.repo.name,
         issue_number: pr.number,
         per_page: 100,
       }),
     );
     const marked = comments.filter((comment) => comment.body?.includes(SUMMARY_COMMENT_MARKER));
-    const me = marked.length > 0 ? await authenticatedLogin() : null;
-    const mine =
-      me === null
-        ? undefined
-        : marked.find((comment) => comment.user?.login.toLowerCase() === me.toLowerCase());
+    if (marked.length === 0) return undefined;
+    const me = await authenticatedLogin();
+    if (me === null) return undefined;
+    return marked.find((comment) => comment.user?.login.toLowerCase() === me.toLowerCase())?.id;
+  };
 
-    if (mine) {
+  const writeSummaryComment = async (
+    pr: PrRef,
+    body: string,
+    existingId: number | undefined,
+  ): Promise<void> => {
+    const owner = pr.repo.owner;
+    const repo = pr.repo.name;
+    const markedBody = `${SUMMARY_COMMENT_MARKER}\n${body}`;
+    if (existingId !== undefined) {
       await call(() =>
-        octokit.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body: markedBody }),
+        octokit.rest.issues.updateComment({
+          owner,
+          repo,
+          comment_id: existingId,
+          body: markedBody,
+        }),
       );
     } else {
       await call(() =>
@@ -150,6 +161,9 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
     },
 
     async publish(pr: PrRef, publication: Publication): Promise<void> {
+      // Everything that only reads, and so can fail without leaving a trace, goes first: an
+      // error after the pull request review is posted would leave half a publication behind.
+      const summaryCommentId = await findOwnSummaryComment(pr);
       if (publication.inlineComments.length > 0) {
         await call(() =>
           octokit.rest.pulls.createReview({
@@ -173,10 +187,12 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
           }),
         );
       }
-      await upsertSummaryComment(pr, publication.summaryComment);
+      await writeSummaryComment(pr, publication.summaryComment, summaryCommentId);
     },
 
-    upsertSummaryComment,
+    async upsertSummaryComment(pr: PrRef, body: string): Promise<void> {
+      await writeSummaryComment(pr, body, await findOwnSummaryComment(pr));
+    },
   };
 }
 
