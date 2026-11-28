@@ -6,7 +6,7 @@ export default defineConfig({
   entry: { crex: 'src/main.ts' },
   format: 'esm',
   platform: 'node',
-  target: 'node24',
+  target: 'node26',
   outDir: 'dist',
   clean: true,
   noExternal: [/^@crex\//, 'hono', /^@hono\//, 'zod'],

@@ -7,7 +7,7 @@ Self-hosted, open-source AI code review for any Git provider and any LLM.
 
 ## Requirements
 
-- Node.js 24 (`.nvmrc`), pnpm 12 (`corepack enable`)
+- Node.js 26 LTS (`.nvmrc`), pnpm 12 (Node 26 has no bundled corepack: `npm i -g corepack && corepack enable`)
 - Docker with Compose, for PostgreSQL and the production image
 
 ## Development

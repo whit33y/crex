@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24-alpine AS build
-RUN apk add --no-cache openssl && corepack enable
+FROM node:26-alpine AS build
+# Node 25+ no longer bundles corepack; it installs the pnpm version pinned in package.json.
+RUN apk add --no-cache openssl && npm install -g corepack && corepack enable
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile
@@ -9,7 +10,7 @@ RUN pnpm build
 # Production node_modules for the CLI bundle: Prisma runtime and the Prisma CLI used by `crex migrate`.
 RUN pnpm --filter @crex/cli deploy --prod /out
 
-FROM node:24-alpine
+FROM node:26-alpine
 RUN apk add --no-cache openssl
 ENV NODE_ENV=production \
     CREX_WEB_DIR=/app/web \

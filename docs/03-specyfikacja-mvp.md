@@ -108,7 +108,7 @@ crex/
 
 Kierunek zależności: `apps/*` → adaptery → `core`. `core` nie importuje żadnego adaptera. Angular pobiera typy API przez klienta RPC Hono (`hc<AppType>`), więc frontend i backend współdzielą typy bez osobnego pakietu z DTO.
 
-Środowisko uruchomieniowe: Node.js 24 LTS, pnpm workspaces. [S10]
+Środowisko uruchomieniowe: Node.js 26 LTS (D32, wcześniej 24), pnpm workspaces. [S10]
 
 ## 5. Porty (kluczowe interfejsy)
 
@@ -488,7 +488,7 @@ Odrzucone znaleziska zapisujemy razem z powodem. To główne narzędzie do stroj
 | Jira | Cloud: email + API token; Data Center: personal access token |
 
 ## 13. Wdrożenie
-- Jeden obraz (`node:24-alpine`): serwer, zbudowany Angular, CLI.
+- Jeden obraz (`node:26-alpine`): serwer, zbudowany Angular, CLI.
 - `docker-compose.yml`: `crex` + `postgres`, wolumen na dane Postgresa i katalog tymczasowy workspace.
 - Migracje Prisma uruchamiane przy starcie (`crex migrate`); schemat pg-boss wyłączony z migracji Prismy.
 - Zmienne: `DATABASE_URL`, `CREX_MASTER_KEY`, `CREX_PUBLIC_URL` (do URL-i webhooków), `CREX_ROLE`, `CREX_LOG_LEVEL`.
@@ -520,7 +520,7 @@ Odsetek opublikowanych komentarzy, które nie zostały odrzucone (wątek z werdy
 | S7 | Gate = status; blokada przez ochronę gałęzi w VCS lub kod wyjścia w CI (11) | Tak – CRex nie powinien zarządzać ustawieniami repo |
 | S8 | Kolejność etapów: najpierw CLI na GitHubie (16) | Tak – najszybciej daje coś działającego |
 | S9 | Osobne modele dla ról review / verify / discussion (5.2) | Tak – pozwala obniżyć koszty |
-| S10 | Node.js 24 LTS jako runtime (4.4) | Tak |
+| S10 | Node.js LTS jako runtime (4.4); od D32 Node.js 26 | Tak |
 
 ## 16. Etapy realizacji
 

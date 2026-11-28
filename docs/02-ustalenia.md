@@ -61,6 +61,7 @@ Specyfikacja MVP i architektura: [03-specyfikacja-mvp.md](03-specyfikacja-mvp.md
 |---|---|---|
 | D30 | Propozycje S1–S10 | Wszystkie zaakceptowane: profile zamiast warstwy organizacji (zmienia D10), tryb CI bez bazy, jeden proces z rolami `CREX_ROLE`, GitHub App + PAT, jeden aktualizowany komentarz podsumowania, komendy tylko od osób z `write`, gate jako status, start od CLI na GitHubie, osobne modele dla ról, Node.js 24 LTS. |
 | D31 | AI SDK od M1 | Vercel AI SDK jest jedyną drogą do modeli od pierwszego etapu. Wszyscy dostawcy z zakresu MVP (OpenAI, Anthropic, Gemini, Azure OpenAI, zgodni z API OpenAI, Ollama) dostępni już w M1. |
+| D32 | Wersja Node.js | Node.js 26 LTS (Lithium) zamiast 24: `.nvmrc`, `engines`, obraz `node:26-alpine`, `@types/node` 26, target bundla CLI. Akcje CI podbite przy okazji (checkout v7, setup-node v7, pnpm/action-setup v6). |
 
 ## Konfiguracja (D10)
 
