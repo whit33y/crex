@@ -1,6 +1,6 @@
-import type { PullRequest, ReviewConfig, ReviewConfigSource, VcsProvider } from '@crex/core';
+import type { PullRequest, EffectiveConfig, EffectiveConfigSource, VcsProvider } from '@crex/core';
 import { parseCrexYaml } from './crex-yaml';
-import { defaultReviewConfig } from './defaults';
+import { defaultEffectiveConfig } from './defaults';
 
 export const CREX_YAML = '.crex.yaml';
 
@@ -17,11 +17,11 @@ export interface CrexYamlSourceOptions {
 export function createCrexYamlSource(
   vcs: VcsProvider,
   { warn }: CrexYamlSourceOptions,
-): ReviewConfigSource {
+): EffectiveConfigSource {
   return {
-    async load(pullRequest: PullRequest): Promise<ReviewConfig> {
+    async load(pullRequest: PullRequest): Promise<EffectiveConfig> {
       const text = await vcs.getFile(pullRequest.ref.repo, CREX_YAML, pullRequest.baseSha);
-      if (text === null) return defaultReviewConfig();
+      if (text === null) return defaultEffectiveConfig();
       const { config, warnings } = parseCrexYaml(text, CREX_YAML);
       warnings.forEach(warn);
       return config;

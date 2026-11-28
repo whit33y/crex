@@ -7,7 +7,7 @@ import type {
   Publication,
   PullRequest,
   RepoRef,
-  ReviewConfig,
+  EffectiveConfig,
   ReviewSettings,
   TokenUsage,
 } from './domain';
@@ -37,12 +37,12 @@ export interface VcsProvider {
 }
 
 /**
- * Reads the configuration of a review run for a pull request. It reads the repository's file
+ * Reads the effective config of a review run for a pull request. It reads the repository's file
  * at the base commit, never from the pull request branch, so a pull request cannot weaken its
  * own review run (D34).
  */
-export interface ReviewConfigSource {
-  load(pullRequest: PullRequest): Promise<ReviewConfig>;
+export interface EffectiveConfigSource {
+  load(pullRequest: PullRequest): Promise<EffectiveConfig>;
 }
 
 export interface ContextInput {
@@ -67,13 +67,15 @@ export interface ContextProvider {
   prepare(input: ContextInput): Promise<ReviewContext>;
 }
 
-export interface FileGroupReviewRequest {
+/** What the model is asked about one file group. */
+export interface FileGroupRequest {
   pullRequest: PullRequest;
   group: FileGroup;
   settings: ReviewSettings;
 }
 
-export interface FileGroupReview {
+/** What the model answered for one file group. */
+export interface FileGroupResult {
   findings: Finding[];
   /** A short summary of what the group's changes do. */
   summary: string;
@@ -102,7 +104,7 @@ export interface ReviewModel {
   readonly name: string;
   /** Tokens the model takes in one call; file groups are sized from it. */
   readonly contextWindow: number;
-  reviewFileGroup(request: FileGroupReviewRequest): Promise<FileGroupReview>;
+  reviewFileGroup(request: FileGroupRequest): Promise<FileGroupResult>;
   /** The `summary` role: merges the summaries of several file groups into one. */
   mergeSummaries(request: SummaryMergeRequest): Promise<MergedSummary>;
 }

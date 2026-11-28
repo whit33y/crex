@@ -175,8 +175,11 @@ export interface ReviewTriggers {
   skipAuthors: string[];
 }
 
-/** The configuration of one review run: defaults with the repository's `.crex.yaml` on top. */
-export interface ReviewConfig {
+/**
+ * The effective config of one review run: the defaults with the repository's `.crex.yaml` on
+ * top. M1 has only these two layers and does not record the source of each value yet.
+ */
+export interface EffectiveConfig {
   settings: ReviewSettings;
   /** Globs of changed files that never reach the model, defaults included. */
   ignore: string[];

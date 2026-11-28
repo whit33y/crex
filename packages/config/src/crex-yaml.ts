@@ -1,7 +1,7 @@
-import { FOCUS_AREAS, type FocusArea, type FocusWeight, type ReviewConfig } from '@crex/core';
+import { FOCUS_AREAS, type FocusArea, type FocusWeight, type EffectiveConfig } from '@crex/core';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
-import { defaultReviewConfig } from './defaults';
+import { defaultEffectiveConfig } from './defaults';
 
 /** `.crex.yaml` cannot be used. The message names the file and the key at fault. */
 export class ConfigError extends Error {
@@ -9,7 +9,7 @@ export class ConfigError extends Error {
 }
 
 export interface ParsedCrexYaml {
-  config: ReviewConfig;
+  config: EffectiveConfig;
   /** Problems that do not stop the review run, such as unknown keys. */
   warnings: string[];
 }
@@ -46,7 +46,7 @@ const crexYamlSchema = z.strictObject({
 type CrexYaml = z.infer<typeof crexYamlSchema>;
 
 /**
- * Parses the text of `.crex.yaml` into the configuration of a review run: defaults with the
+ * Parses the text of `.crex.yaml` into the effective config of a review run: defaults with the
  * file on top. `review.ignore` is appended to the default list; other values replace the
  * defaults. Unknown keys become warnings; anything else invalid throws a `ConfigError`.
  */
@@ -77,11 +77,11 @@ export function parseCrexYaml(text: string, fileName = '.crex.yaml'): ParsedCrex
     if (!result.success) throw new ConfigError(`${fileName}: ${result.error.message}`);
   }
 
-  return { config: toReviewConfig(result.data), warnings };
+  return { config: toEffectiveConfig(result.data), warnings };
 }
 
-function toReviewConfig(file: CrexYaml): ReviewConfig {
-  const defaults = defaultReviewConfig();
+function toEffectiveConfig(file: CrexYaml): EffectiveConfig {
+  const defaults = defaultEffectiveConfig();
   return {
     settings: {
       language: file.language ?? defaults.settings.language,

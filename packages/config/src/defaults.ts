@@ -1,4 +1,4 @@
-import type { ReviewConfig, ReviewSettings } from '@crex/core';
+import type { EffectiveConfig, ReviewSettings } from '@crex/core';
 
 /** Settings used when a repository has no `.crex.yaml` (spec 7.2). */
 export function defaultReviewSettings(): ReviewSettings {
@@ -43,8 +43,8 @@ export const DEFAULT_IGNORE: readonly string[] = [
   '*_pb2.py',
 ];
 
-/** The configuration of a review run in a repository without `.crex.yaml` (spec 7.2). */
-export function defaultReviewConfig(): ReviewConfig {
+/** The effective config of a review run in a repository without `.crex.yaml` (spec 7.2). */
+export function defaultEffectiveConfig(): EffectiveConfig {
   return {
     settings: defaultReviewSettings(),
     ignore: [...DEFAULT_IGNORE],

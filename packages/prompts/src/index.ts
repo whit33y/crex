@@ -5,7 +5,7 @@
 import { matchesPath } from '@crex/config';
 import {
   FOCUS_AREAS,
-  type FileGroupReviewRequest,
+  type FileGroupRequest,
   type PathInstructions,
   type ReviewFile,
 } from '@crex/core';
@@ -25,7 +25,7 @@ const FOCUS_DESCRIPTIONS: Record<(typeof FOCUS_AREAS)[number], string> = {
 };
 
 /** Builds the base prompt for reviewing one file group. */
-export function composeReviewPrompt(request: FileGroupReviewRequest): ComposedPrompt {
+export function composeReviewPrompt(request: FileGroupRequest): ComposedPrompt {
   const { pullRequest, group, settings } = request;
 
   const focus = FOCUS_AREAS.filter((area) => settings.focus[area] !== 'off')

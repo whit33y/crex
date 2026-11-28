@@ -26,7 +26,7 @@ function toInlineComment(finding: Finding): InlineComment {
 function composeSummaryComment(run: CompletedReviewRun): string {
   const { inline, outsideHunks } = run.placement;
   const sections = [
-    '## CRex review',
+    '## CRex summary',
     run.summary.trim(),
     severityCounts([...inline, ...outsideHunks]),
   ];

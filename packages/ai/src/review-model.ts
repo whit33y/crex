@@ -7,7 +7,7 @@ import { contextWindowFromEnv } from './model-catalog';
 import { generateStructured, toTokenUsage, type StructuredOutputMode } from './structured-output';
 
 /** What the model must return for one file group. */
-export const fileGroupReviewSchema = z.object({
+export const fileGroupResultSchema = z.object({
   summary: z.string().describe('2 to 5 sentences describing what the changes do.'),
   findings: z.array(
     z.object({
@@ -31,7 +31,7 @@ export interface ReviewModelOptions {
 }
 
 /**
- * Implements core's model port with the AI SDK: file group reviews with validated and repaired
+ * Implements core's model port with the AI SDK: file group calls with validated and repaired
  * structured output, and the plain-text summary merge. One model serves every role in M1.
  */
 export function createReviewModel(
@@ -47,8 +47,8 @@ export function createReviewModel(
       const { output, usage } = await generateStructured({
         model,
         mode,
-        schema: fileGroupReviewSchema,
-        name: 'file_group_review',
+        schema: fileGroupResultSchema,
+        name: 'file_group_result',
         system,
         prompt,
       });

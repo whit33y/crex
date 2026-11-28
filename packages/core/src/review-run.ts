@@ -8,11 +8,11 @@ import type {
   TokenUsage,
 } from './domain';
 import { placeFindings } from './placement';
-import type { ContextProvider, ReviewConfigSource, ReviewModel, VcsProvider } from './ports';
+import type { ContextProvider, EffectiveConfigSource, ReviewModel, VcsProvider } from './ports';
 
 export interface ReviewRunDeps {
   vcs: VcsProvider;
-  config: ReviewConfigSource;
+  config: EffectiveConfigSource;
   context: ContextProvider;
   model: ReviewModel;
 }
