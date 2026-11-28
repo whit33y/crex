@@ -44,11 +44,13 @@ export async function review(command: ReviewCommand, io: CliIo): Promise<number>
     }
     const { pr, token, apiUrl, login } = run.target;
 
+    const warn = (message: string) => io.stderr.write(`Warning: ${message}\n`);
     const vcs = createGitHubProvider({
       token,
       baseUrl: apiUrl,
       ...(login ? { login } : {}),
       throttleAndRetry: io.githubThrottleAndRetry ?? true,
+      warn,
     });
     const languageModel = io.model ?? createModelFromEnv(io.env).model;
     const model = createReviewModel(languageModel, {
@@ -56,9 +58,7 @@ export async function review(command: ReviewCommand, io: CliIo): Promise<number>
       contextWindow: contextWindowFromEnv(io.env, languageModel.modelId),
     });
 
-    const config = createCrexYamlSource(vcs, {
-      warn: (message) => io.stderr.write(`Warning: ${message}\n`),
-    });
+    const config = createCrexYamlSource(vcs, { warn });
 
     const outcome = await performReviewRun(
       { vcs, config, context: createApiContextProvider(vcs), model },

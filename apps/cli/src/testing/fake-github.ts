@@ -318,7 +318,9 @@ export function createFakeGitHub(baseUrl: string = API) {
 }
 
 function toApiComment(comment: FakeIssueComment) {
-  return { id: comment.id, body: comment.body, user: { login: comment.author, type: 'User' } };
+  // GitHub Apps and the Actions token write as `name[bot]`, a user of type Bot.
+  const type = comment.author.endsWith('[bot]') ? 'Bot' : 'User';
+  return { id: comment.id, body: comment.body, user: { login: comment.author, type } };
 }
 
 export type FakeGitHub = ReturnType<typeof createFakeGitHub>;

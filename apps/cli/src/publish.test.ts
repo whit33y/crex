@@ -221,11 +221,40 @@ describe('crex review publishes the review run', () => {
     expect(github.writeRequests().map((r) => r.method)).toEqual(['POST']);
   });
 
-  it('creates a new summary comment when the token cannot tell who it is', async () => {
+  it('edits the newest summary comment by a bot when the token cannot tell who it is, with a warning', async () => {
+    addCartPullRequest();
+    const older = github.addComment('acme', 'shop', 7, {
+      author: 'crex-app[bot]',
+      body: '<!-- crex:summary -->\nAn older summary.',
+    });
+    github.addComment('acme', 'shop', 7, {
+      author: 'crex-app[bot]',
+      body: '<!-- crex:summary -->\nThe latest summary.',
+    });
+    const foreign = github.addComment('acme', 'shop', 7, {
+      author: 'mallory',
+      body: '<!-- crex:summary -->\nNothing to see here.',
+    });
+    github.setAuthenticatedUser(null);
+    const model = replyingModel({ summary: 'Real summary.', findings: [] });
+    const { io, stderr } = captureIo({ model });
+
+    const code = await runCli(REVIEW, io);
+
+    expect(code).toBe(0);
+    expect(stderr()).toMatch(/^Warning: .*summary comment/m);
+    expect(github.writeRequests().map((r) => r.method)).toEqual(['PATCH']);
+    const [first, latest, last] = github.commentsOn('acme', 'shop', 7);
+    expect(first).toEqual(older);
+    expect(latest!.body).toContain('Real summary.');
+    expect(last).toEqual(foreign);
+  });
+
+  it('creates a new summary comment when the token cannot tell who it is and no bot left one', async () => {
     addCartPullRequest();
     github.addComment('acme', 'shop', 7, {
-      author: 'github-actions[bot]',
-      body: '<!-- crex:summary -->\nAn earlier summary.',
+      author: 'mallory',
+      body: '<!-- crex:summary -->\nNothing to see here.',
     });
     github.setAuthenticatedUser(null);
     const model = replyingModel({ summary: 'Real summary.', findings: [] });
@@ -234,7 +263,7 @@ describe('crex review publishes the review run', () => {
 
     expect(code).toBe(0);
     expect(github.writeRequests().map((r) => r.method)).toEqual(['POST']);
-    expect(github.commentsOn('acme', 'shop', 7)[0]!.body).toContain('An earlier summary.');
+    expect(github.commentsOn('acme', 'shop', 7)[0]!.body).toContain('Nothing to see here.');
   });
 
   it('sends nothing to the pull request and exits 1 when the model call fails', async () => {

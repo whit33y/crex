@@ -16,6 +16,9 @@ import { RequestError } from '@octokit/request-error';
 
 const CrexOctokit = Octokit.plugin(restEndpointMethods, paginateRest, throttling, retry);
 type CrexOctokit = InstanceType<typeof CrexOctokit>;
+type CommentId = NonNullable<
+  Parameters<CrexOctokit['rest']['issues']['updateComment']>[0]
+>['comment_id'];
 
 export interface GitHubProviderOptions {
   token: string;
@@ -23,8 +26,8 @@ export interface GitHubProviderOptions {
   baseUrl?: string;
   /**
    * Login behind the token when it is known up front, such as `github-actions[bot]` for the
-   * Actions `GITHUB_TOKEN`. Without it the adapter asks `GET /user`, which installation tokens
-   * cannot read.
+   * Actions `GITHUB_TOKEN`. Without it the adapter asks `GET /user`; an installation token
+   * cannot read that, and the adapter then takes the newest summary comment by a bot account.
    */
   login?: string;
   /**
@@ -32,6 +35,8 @@ export interface GitHubProviderOptions {
    * it off because it spaces writes seconds apart and retries with backoff.
    */
   throttleAndRetry?: boolean;
+  /** Receives problems that do not stop the review run. */
+  warn?: (message: string) => void;
 }
 
 /** A GitHub API call failed. The message names the request and the status. */
@@ -59,7 +64,7 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
     (identity ??= options.login ? Promise.resolve(options.login) : whoAmI(octokit));
 
   /** The id of the summary comment an earlier review run left under this identity, if any. */
-  const findOwnSummaryComment = async (pr: PrRef): Promise<number | undefined> => {
+  const findOwnSummaryComment = async (pr: PrRef) => {
     const comments = await call(() =>
       octokit.paginate(octokit.rest.issues.listComments, {
         owner: pr.repo.owner,
@@ -71,14 +76,23 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
     const marked = comments.filter((comment) => comment.body?.includes(SUMMARY_COMMENT_MARKER));
     if (marked.length === 0) return undefined;
     const me = await authenticatedLogin();
-    if (me === null) return undefined;
-    return marked.find((comment) => comment.user?.login.toLowerCase() === me.toLowerCase())?.id;
+    if (me !== null) {
+      return marked.find((comment) => comment.user?.login.toLowerCase() === me.toLowerCase())?.id;
+    }
+    // An installation token cannot read its own login, but it writes as a bot account.
+    const newestByBot = marked.findLast((comment) => comment.user?.type === 'Bot');
+    if (newestByBot) {
+      options.warn?.(
+        `Cannot tell which account the GitHub token belongs to (GET /user is not allowed), so CRex edits the newest summary comment written by a bot account (${newestByBot.user?.login}).`,
+      );
+    }
+    return newestByBot?.id;
   };
 
   const writeSummaryComment = async (
     pr: PrRef,
     body: string,
-    existingId: number | undefined,
+    existingId: CommentId | undefined,
   ): Promise<void> => {
     const owner = pr.repo.owner;
     const repo = pr.repo.name;
