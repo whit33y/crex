@@ -6,6 +6,7 @@ import type {
   PrRef,
   PullRequest,
   RepoRef,
+  ReviewConfig,
   ReviewSettings,
   TokenUsage,
 } from './domain';
@@ -21,6 +22,15 @@ export interface VcsProvider {
   getChangedFiles(pr: PrRef): Promise<ChangedFile[]>;
   /** File content at a commit, or `null` when the file does not exist there. */
   getFile(repo: RepoRef, path: string, sha: string): Promise<string | null>;
+}
+
+/**
+ * Reads the configuration of a review run for a pull request. It reads the repository's file
+ * at the base commit, never from the pull request branch, so a pull request cannot weaken its
+ * own review run (D34).
+ */
+export interface ReviewConfigSource {
+  load(pullRequest: PullRequest): Promise<ReviewConfig>;
 }
 
 export interface ContextInput {
