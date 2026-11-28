@@ -50,7 +50,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CREX_AI_PROVIDER: anthropic
-          CREX_AI_MODEL: claude-sonnet-4-5
+          CREX_AI_MODEL: claude-sonnet-5-5
           CREX_AI_API_KEY: ${{ secrets.CREX_AI_API_KEY }}
 ```
 

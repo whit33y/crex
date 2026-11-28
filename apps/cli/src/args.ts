@@ -18,8 +18,8 @@ export const USAGE = `Usage: crex <command> [options]
 Commands:
   serve [--no-migrate]   Start the server (API, webhooks, UI). Applies migrations first.
   migrate                Apply pending database migrations.
-  review                 Run a review on one pull request. In GitHub Actions it needs no
-                         flags: the pull request comes from the event payload.
+  review                 Perform a review run on one pull request. In GitHub Actions it
+                         needs no flags: the pull request comes from the event payload.
     --repo owner/name    Repository of the pull request (local mode).
     --pr N               Pull request number (local mode, together with --repo).
     --dry-run            Print the result instead of publishing it.
@@ -34,7 +34,9 @@ Review environment:
   CREX_AI_API_KEY        API key (provider default variables are not read; optional for
                          openai-compatible and ollama).
   CREX_AI_BASE_URL       Custom API address (required for azure and openai-compatible).
-  CREX_AI_STRUCTURED_OUTPUT  json-schema (default) | prompt, for servers without JSON Schema.`;
+  CREX_AI_STRUCTURED_OUTPUT  json-schema (default) | prompt, for servers without JSON Schema.
+  CREX_AI_CONTEXT_WINDOW The model's context window in tokens (default: the built-in model
+                         catalog, 32768 for other models).`;
 
 export class UsageError extends Error {
   override readonly name = 'UsageError';
