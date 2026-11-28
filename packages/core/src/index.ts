@@ -4,4 +4,6 @@
  */
 export * from './domain';
 export type * from './ports';
+export * from './placement';
+export * from './publication';
 export * from './review-run';

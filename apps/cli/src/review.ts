@@ -1,7 +1,13 @@
-import { createModelFromEnv, createReviewModel } from '@crex/ai';
+import { createModelFromEnv, createReviewModel, structuredOutputModeFromEnv } from '@crex/ai';
 import { defaultReviewSettings } from '@crex/config';
 import { createApiContextProvider } from '@crex/context';
-import { performReviewRun, type CompletedReviewRun, type Finding, type PrRef } from '@crex/core';
+import {
+  composePublication,
+  performReviewRun,
+  type CompletedReviewRun,
+  type Finding,
+  type PrRef,
+} from '@crex/core';
 import { createGitHubProvider, GITHUB_API_URL } from '@crex/vcs';
 import { UsageError, type Command } from './args';
 import type { CliIo } from './cli';
@@ -16,9 +22,6 @@ class ReviewConfigError extends Error {
 /** `crex review`: one review run on one pull request. */
 export async function review(command: ReviewCommand, io: CliIo): Promise<number> {
   if (!command.target) throw new UsageError('crex review needs --repo owner/name and --pr N.');
-  if (!command.dryRun) {
-    throw new UsageError('Publishing is not available yet; run crex review with --dry-run.');
-  }
   const pr: PrRef = {
     repo: { owner: command.target.owner, name: command.target.name },
     number: command.target.pr,
@@ -33,13 +36,23 @@ export async function review(command: ReviewCommand, io: CliIo): Promise<number>
       baseUrl: io.env.GITHUB_API_URL || GITHUB_API_URL,
       throttleAndRetry: io.githubThrottleAndRetry ?? true,
     });
-    const model = createReviewModel(io.model ?? createModelFromEnv(io.env).model);
+    const model = createReviewModel(io.model ?? createModelFromEnv(io.env).model, {
+      structuredOutput: structuredOutputModeFromEnv(io.env),
+    });
 
     const outcome = await performReviewRun(
       { vcs, context: createApiContextProvider(vcs), model },
       { pr, settings: defaultReviewSettings() },
     );
-    io.stdout.write(formatDryRun(outcome));
+    if (command.dryRun) {
+      io.stdout.write(formatDryRun(outcome));
+      return 0;
+    }
+    const publication = composePublication(outcome);
+    await vcs.publish(pr, publication);
+    io.stdout.write(
+      `Published to ${pr.repo.owner}/${pr.repo.name}#${pr.number}: ${publication.inlineComments.length} inline comment(s) and the summary comment.\n`,
+    );
     return 0;
   } catch (error) {
     io.stderr.write(
@@ -59,8 +72,23 @@ function formatDryRun(outcome: CompletedReviewRun): string {
     outcome.summary,
     '',
     `Findings (${outcome.findings.length})`,
-    ...outcome.findings.flatMap(formatFinding),
   ];
+  const { inline, outsideHunks, dropped } = outcome.placement;
+  lines.push('', `Inline comments (${inline.length})`, ...inline.flatMap(formatFinding));
+  lines.push(
+    '',
+    `In the summary comment, outside the diff hunks (${outsideHunks.length})`,
+    ...outsideHunks.flatMap(formatFinding),
+  );
+  if (dropped.length > 0) {
+    lines.push('', `Dropped (${dropped.length})`);
+    lines.push(
+      ...dropped.flatMap(({ finding, reason }) => [
+        ...formatFinding(finding),
+        `  Reason: ${reason}`,
+      ]),
+    );
+  }
   if (outcome.notReviewed.length > 0) {
     lines.push('', `Not reviewed (${outcome.notReviewed.length})`);
     lines.push(...outcome.notReviewed.map((file) => `- ${file.path}: ${file.reason}`));

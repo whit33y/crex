@@ -31,7 +31,8 @@ Review environment:
   CREX_AI_MODEL          Model id (deployment name for azure).
   CREX_AI_API_KEY        API key (provider default variables are not read; optional for
                          openai-compatible and ollama).
-  CREX_AI_BASE_URL       Custom API address (required for azure and openai-compatible).`;
+  CREX_AI_BASE_URL       Custom API address (required for azure and openai-compatible).
+  CREX_AI_STRUCTURED_OUTPUT  json-schema (default) | prompt, for servers without JSON Schema.`;
 
 export class UsageError extends Error {
   override readonly name = 'UsageError';

@@ -43,6 +43,25 @@ export function replyingModel(reply: ModelReply, modelId = 'mock-model') {
   });
 }
 
+export interface ScriptedReply {
+  /** Raw text the model returns, valid JSON or not. */
+  text: string;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
+/** A mock language model that answers the i-th call with the i-th reply, then repeats the last. */
+export function scriptedModel(...replies: ScriptedReply[]) {
+  let calls = 0;
+  return new MockLanguageModelV4({
+    modelId: 'mock-model',
+    doGenerate: async () => {
+      const reply = replies[Math.min(calls++, replies.length - 1)]!;
+      return textResult(reply.text, reply.inputTokens, reply.outputTokens);
+    },
+  });
+}
+
 /** A mock language model whose every call fails like a provider outage. */
 export function failingModel(message = 'model is down') {
   return new MockLanguageModelV4({
