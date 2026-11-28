@@ -3,7 +3,7 @@ import { composeReviewPrompt, composeSummaryMergePrompt } from '@crex/prompts';
 import { generateText } from 'ai';
 import { z } from 'zod';
 import type { AiLanguageModel } from './env';
-import { contextWindowFromEnv } from './model-catalog';
+import { catalogContextWindow } from './model-catalog';
 import { generateStructured, toTokenUsage, type StructuredOutputMode } from './structured-output';
 
 /** What the model must return for one file group. */
@@ -41,7 +41,7 @@ export function createReviewModel(
   const mode = options.structuredOutput ?? 'json-schema';
   return {
     name: model.modelId,
-    contextWindow: options.contextWindow ?? contextWindowFromEnv({}, model.modelId),
+    contextWindow: options.contextWindow ?? catalogContextWindow(model.modelId),
     async reviewFileGroup(request) {
       const { system, prompt } = composeReviewPrompt(request);
       const { output, usage } = await generateStructured({
