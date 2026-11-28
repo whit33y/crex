@@ -164,7 +164,7 @@ describe('crex review --dry-run', () => {
       number: 9,
       files: [
         { path: 'src/a.ts', patch: '@@ -1 +1 @@\n-old\n+new', content: 'new\n' },
-        { path: 'logo.png', patch: null, content: 'PNG' },
+        { path: 'data/shop.sqlite', patch: null, content: 'SQLite' },
       ],
     });
     const model = replyingModel({ summary: 'Changes a.', findings: [] });
@@ -172,8 +172,8 @@ describe('crex review --dry-run', () => {
 
     await runCli(['review', '--repo', 'acme/shop', '--pr', '9', '--dry-run'], io);
 
-    expect(stdout()).toMatch(/Not reviewed[\s\S]*logo\.png/);
-    expect(promptsSeenBy(model)[0]).not.toContain('logo.png');
+    expect(stdout()).toMatch(/Not reviewed[\s\S]*data\/shop\.sqlite/);
+    expect(promptsSeenBy(model)[0]).not.toContain('shop.sqlite');
   });
 
   it('exits 1 with the reason when GitHub fails, and asks the model nothing', async () => {

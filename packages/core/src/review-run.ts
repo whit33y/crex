@@ -110,10 +110,14 @@ export async function performReviewRun(
     pullRequest,
     summary,
     findings,
-    placement: placeFindings(findings, [
-      ...context.groups.flatMap((group) => group.files),
-      ...context.notReviewed.map((file) => ({ path: file.path, patch: null })),
-    ]),
+    placement: placeFindings(
+      findings,
+      [
+        ...context.groups.flatMap((group) => group.files),
+        ...context.notReviewed.map((file) => ({ path: file.path, patch: null })),
+      ],
+      context.ignored,
+    ),
     notReviewed: context.notReviewed,
     model: deps.model.name,
     usage,

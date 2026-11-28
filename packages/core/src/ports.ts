@@ -57,6 +57,8 @@ export interface ContextInput {
 export interface ReviewContext {
   groups: FileGroup[];
   notReviewed: NotReviewedFile[];
+  /** Paths of changed files left out because they match an ignore glob. */
+  ignored: string[];
 }
 
 /** Builds the review context (spec 5.4). Level 1 reads everything through the VCS port. */

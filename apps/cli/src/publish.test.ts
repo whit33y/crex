@@ -48,7 +48,7 @@ function addCartPullRequest() {
         ].join('\n'),
         content,
       },
-      { path: 'logo.png', patch: null, content: 'PNG' },
+      { path: 'data/shop.sqlite', patch: null, content: 'SQLite' },
     ],
   });
 }
@@ -151,7 +151,7 @@ describe('crex review publishes the review run', () => {
     expect(body).toContain('Adds a cart total. The loop reads one element past the end.');
     // Published findings only: the one in a file outside the diff does not count.
     expect(body).toContain('0 critical · 2 major · 1 minor');
-    expect(body).toMatch(/Not reviewed[\s\S]*logo\.png/);
+    expect(body).toMatch(/Not reviewed[\s\S]*data\/shop\.sqlite/);
     // The mock model reports 100 input and 20 output tokens per call.
     expect(body).toContain('Model: claude-sonnet-4-5 · Tokens: 100 in / 20 out');
     expect(body).not.toMatch(/cost|config/i);

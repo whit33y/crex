@@ -15,20 +15,28 @@ interface HunkRange {
 const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 
 export const NOT_IN_DIFF = 'the file is not part of the pull request diff';
+export const IGNORED = 'the file matches an ignore pattern (defaults or review.ignore)';
 
 /**
  * Places each finding: lines inside one diff hunk become an inline comment, lines in a changed
- * file but outside its hunks go to the summary comment, and a file outside the diff is dropped.
- * GitHub rejects a whole review over one comment off the diff, so only code decides this.
+ * file but outside its hunks go to the summary comment, and a file outside the diff or an
+ * ignored file (`ignored` paths) is dropped. GitHub rejects a whole review over one comment off
+ * the diff, so only code decides this.
  */
-export function placeFindings(findings: Finding[], diff: DiffFile[]): PlacedFindings {
+export function placeFindings(
+  findings: Finding[],
+  diff: DiffFile[],
+  ignored: readonly string[] = [],
+): PlacedFindings {
   const hunksByPath = new Map(diff.map((file) => [file.path, parseHunks(file.patch ?? '')]));
+  const ignoredPaths = new Set(ignored);
   const placed: PlacedFindings = { inline: [], outsideHunks: [], dropped: [] };
 
   for (const finding of findings) {
     const hunks = hunksByPath.get(finding.file);
     if (!hunks) {
-      placed.dropped.push({ finding, reason: NOT_IN_DIFF });
+      const reason = ignoredPaths.has(finding.file) ? IGNORED : NOT_IN_DIFF;
+      placed.dropped.push({ finding, reason });
       continue;
     }
     const first = hunkContaining(hunks, Math.min(finding.startLine, finding.endLine));

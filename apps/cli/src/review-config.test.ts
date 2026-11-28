@@ -151,6 +151,49 @@ describe('.crex.yaml', () => {
     }
   });
 
+  it('leaves an ignored file without a patch out of the files not reviewed', async () => {
+    addPullRequest([
+      changed('src/cart.ts'),
+      { path: 'pnpm-lock.yaml', patch: null, content: 'lockfileVersion: 9.0\n' },
+      { path: 'vendor/blob.bin', patch: null, content: 'BIN' },
+    ]);
+    crexYamlAt(BASE, ['review:', '  ignore:', '    - "vendor/**"'].join('\n'));
+
+    const { code, stdout } = await runDry();
+
+    expect(code).toBe(0);
+    expect(stdout()).not.toContain('Not reviewed');
+    expect(stdout()).not.toContain('pnpm-lock.yaml');
+    expect(stdout()).not.toContain('vendor/blob.bin');
+  });
+
+  it('drops a finding on an ignored file with a reason that names the ignore patterns', async () => {
+    addPullRequest([changed('src/cart.ts'), changed('vendor/left-pad/index.js')]);
+    crexYamlAt(BASE, ['review:', '  ignore:', '    - "vendor/**"'].join('\n'));
+    const model = replyingModel({
+      summary: 'Changes things.',
+      findings: [
+        {
+          file: 'vendor/left-pad/index.js',
+          startLine: 1,
+          endLine: 1,
+          severity: 'minor',
+          category: 'bug',
+          title: 'Ignored file.',
+          body: 'Should not be published.',
+          confidence: 0.5,
+        },
+      ],
+    });
+    const { io, stdout } = captureIo({ model });
+
+    const code = await runCli(DRY_RUN, io);
+
+    expect(code).toBe(0);
+    expect(stdout()).toMatch(/Dropped \(1\)[\s\S]*Ignored file\.[\s\S]*Reason: .*ignore/);
+    expect(stdout()).not.toContain('not part of the pull request diff');
+  });
+
   it('skips a draft pull request when triggers.skipDrafts is on', async () => {
     addPullRequest([changed('src/cart.ts')], { draft: true });
     crexYamlAt(BASE, ['triggers:', '  skipDrafts: true'].join('\n'));
