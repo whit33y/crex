@@ -27,10 +27,11 @@ Commands:
 
 Review environment:
   CREX_VCS_TOKEN         GitHub token.
-  CREX_AI_PROVIDER       anthropic | openai-compatible
-  CREX_AI_MODEL          Model id.
-  CREX_AI_API_KEY        API key (provider default variables are not read).
-  CREX_AI_BASE_URL       Custom API address (required for openai-compatible).`;
+  CREX_AI_PROVIDER       openai | anthropic | google | azure | openai-compatible | ollama
+  CREX_AI_MODEL          Model id (deployment name for azure).
+  CREX_AI_API_KEY        API key (provider default variables are not read; optional for
+                         openai-compatible and ollama).
+  CREX_AI_BASE_URL       Custom API address (required for azure and openai-compatible).`;
 
 export class UsageError extends Error {
   override readonly name = 'UsageError';
