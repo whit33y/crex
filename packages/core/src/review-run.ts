@@ -1,11 +1,13 @@
 import type {
   Finding,
   NotReviewedFile,
+  PlacedFindings,
   PrRef,
   PullRequest,
   ReviewTriggers,
   TokenUsage,
 } from './domain';
+import { placeFindings } from './placement';
 import type { ContextProvider, ReviewConfigSource, ReviewModel, VcsProvider } from './ports';
 
 export interface ReviewRunDeps {
@@ -24,7 +26,10 @@ export interface CompletedReviewRun {
   pullRequest: PullRequest;
   /** 2–5 sentences on what the pull request changes. */
   summary: string;
+  /** Every finding the model returned. */
   findings: Finding[];
+  /** Where each finding goes: inline comment, summary comment or dropped. */
+  placement: PlacedFindings;
   notReviewed: NotReviewedFile[];
   /** Model name, for the footer. */
   model: string;
@@ -78,6 +83,10 @@ export async function performReviewRun(
     pullRequest,
     summary: summaries.join(' '),
     findings,
+    placement: placeFindings(findings, [
+      ...context.groups.flatMap((group) => group.files),
+      ...context.notReviewed.map((file) => ({ path: file.path, patch: null })),
+    ]),
     notReviewed: context.notReviewed,
     model: deps.model.name,
     usage,

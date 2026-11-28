@@ -36,6 +36,30 @@ export interface RecordedRequest {
   method: string;
   url: URL;
   headers: Headers;
+  /** Raw request body; `undefined` for GET. */
+  body?: string;
+}
+
+/** A pull request review as CRex sent it (`POST /pulls/{n}/reviews`). */
+export interface FakeReview {
+  event?: string;
+  commit_id?: string;
+  body?: string;
+  comments: {
+    path: string;
+    line: number;
+    side?: string;
+    start_line?: number;
+    start_side?: string;
+    body: string;
+  }[];
+}
+
+/** A pull request conversation comment (an issue comment on GitHub). */
+export interface FakeIssueComment {
+  id: number;
+  body: string;
+  author: string;
 }
 
 const API = 'https://api.github.com';
@@ -49,6 +73,18 @@ export function createFakeGitHub(baseUrl: string = API) {
   const trees = new Map<string, Map<string, string>>();
   const requests: RecordedRequest[] = [];
   const unhandledRequests: RecordedRequest[] = [];
+  /** `${owner}/${repo}#${number}` -> reviews / issue comments */
+  const reviews = new Map<string, FakeReview[]>();
+  const issueComments = new Map<string, FakeIssueComment[]>();
+  let nextCommentId = 1000;
+  /** Login behind the token; `null` makes `GET /user` answer 403 like an installation token. */
+  let authenticatedUser: string | null = 'crex-bot';
+
+  const listOf = <T>(map: Map<string, T[]>, key: string) => {
+    let list = map.get(key);
+    if (!list) map.set(key, (list = []));
+    return list;
+  };
 
   const tree = (owner: string, repo: string, sha: string) => {
     const key = `${owner}/${repo}@${sha}`;
@@ -57,10 +93,22 @@ export function createFakeGitHub(baseUrl: string = API) {
     return files;
   };
 
-  const record = (request: Request): RecordedRequest => {
-    const entry = { method: request.method, url: new URL(request.url), headers: request.headers };
+  const record = (request: Request, body?: string): RecordedRequest => {
+    const entry = {
+      method: request.method,
+      url: new URL(request.url),
+      headers: request.headers,
+      ...(body === undefined ? {} : { body }),
+    };
     requests.push(entry);
     return entry;
+  };
+
+  /** Records a write request together with its body and returns the parsed JSON. */
+  const recordWrite = async (request: Request) => {
+    const body = await request.text();
+    record(request, body);
+    return JSON.parse(body || '{}') as Record<string, unknown>;
   };
 
   const notFound = () => HttpResponse.json({ message: 'Not Found' }, { status: 404 });
@@ -123,6 +171,64 @@ export function createFakeGitHub(baseUrl: string = API) {
       });
     }),
 
+    http.get(`${baseUrl}/user`, ({ request }) => {
+      record(request);
+      if (authenticatedUser === null) {
+        return HttpResponse.json(
+          { message: 'Resource not accessible by integration' },
+          { status: 403 },
+        );
+      }
+      return HttpResponse.json({ login: authenticatedUser, type: 'User' });
+    }),
+
+    http.post(
+      `${baseUrl}/repos/:owner/:repo/pulls/:number/reviews`,
+      async ({ request, params }) => {
+        const key = `${params.owner}/${params.repo}#${params.number}`;
+        const body = await recordWrite(request);
+        if (!pulls.has(key)) return notFound();
+        const review = { comments: [], ...body } as FakeReview;
+        listOf(reviews, key).push(review);
+        return HttpResponse.json({ id: listOf(reviews, key).length, state: 'COMMENTED' });
+      },
+    ),
+
+    http.get(`${baseUrl}/repos/:owner/:repo/issues/:number/comments`, ({ request, params }) => {
+      record(request);
+      const key = `${params.owner}/${params.repo}#${params.number}`;
+      if (!pulls.has(key)) return notFound();
+      return HttpResponse.json(listOf(issueComments, key).map(toApiComment));
+    }),
+
+    http.post(
+      `${baseUrl}/repos/:owner/:repo/issues/:number/comments`,
+      async ({ request, params }) => {
+        const key = `${params.owner}/${params.repo}#${params.number}`;
+        const body = await recordWrite(request);
+        if (!pulls.has(key)) return notFound();
+        const comment = {
+          id: nextCommentId++,
+          body: String(body.body),
+          author: authenticatedUser ?? 'github-actions[bot]',
+        };
+        listOf(issueComments, key).push(comment);
+        return HttpResponse.json(toApiComment(comment), { status: 201 });
+      },
+    ),
+
+    http.patch(`${baseUrl}/repos/:owner/:repo/issues/comments/:id`, async ({ request, params }) => {
+      const body = await recordWrite(request);
+      const prefix = `${params.owner}/${params.repo}#`;
+      const comment = [...issueComments.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .flatMap(([, list]) => list)
+        .find((c) => c.id === Number(params.id));
+      if (!comment) return notFound();
+      comment.body = String(body.body);
+      return HttpResponse.json(toApiComment(comment));
+    }),
+
     http.all('*', ({ request }) => {
       unhandledRequests.push(record(request));
       return HttpResponse.json({ message: 'Not handled by the fake GitHub' }, { status: 501 });
@@ -137,6 +243,26 @@ export function createFakeGitHub(baseUrl: string = API) {
     unhandledRequests,
     /** Requests that would change something on GitHub. */
     writeRequests: () => requests.filter((r) => r.method !== 'GET' && r.method !== 'HEAD'),
+
+    /** Pull request reviews CRex created on a pull request, in order. */
+    reviewsOn: (owner: string, repo: string, number: number): FakeReview[] =>
+      reviews.get(`${owner}/${repo}#${number}`) ?? [],
+
+    /** The conversation comments on a pull request, in order. */
+    commentsOn: (owner: string, repo: string, number: number): FakeIssueComment[] =>
+      issueComments.get(`${owner}/${repo}#${number}`) ?? [],
+
+    /** Puts an existing conversation comment on a pull request. */
+    addComment(owner: string, repo: string, number: number, comment: Omit<FakeIssueComment, 'id'>) {
+      const full = { id: nextCommentId++, ...comment };
+      listOf(issueComments, `${owner}/${repo}#${number}`).push(full);
+      return full;
+    },
+
+    /** Sets the login behind the token; `null` makes `GET /user` fail with 403. */
+    setAuthenticatedUser(login: string | null) {
+      authenticatedUser = login;
+    },
 
     addPullRequest(pr: FakePullRequest) {
       const full = {
@@ -167,11 +293,18 @@ export function createFakeGitHub(baseUrl: string = API) {
       server.resetHandlers();
       pulls.clear();
       trees.clear();
+      reviews.clear();
+      issueComments.clear();
+      authenticatedUser = 'crex-bot';
       requests.length = 0;
       unhandledRequests.length = 0;
     },
     close: () => server.close(),
   };
+}
+
+function toApiComment(comment: FakeIssueComment) {
+  return { id: comment.id, body: comment.body, user: { login: comment.author, type: 'User' } };
 }
 
 export type FakeGitHub = ReturnType<typeof createFakeGitHub>;

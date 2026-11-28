@@ -4,6 +4,7 @@ import type {
   Finding,
   NotReviewedFile,
   PrRef,
+  Publication,
   PullRequest,
   RepoRef,
   ReviewConfig,
@@ -12,7 +13,7 @@ import type {
 } from './domain';
 
 /**
- * The VCS port (spec 5.1). M1 needs only the read operations below; publishing, webhooks,
+ * The VCS port (spec 5.1). M1 needs the read operations and publishing below; webhooks,
  * permissions and threads are added by the milestones that use them. No provider SDK type
  * crosses this boundary.
  */
@@ -22,6 +23,16 @@ export interface VcsProvider {
   getChangedFiles(pr: PrRef): Promise<ChangedFile[]>;
   /** File content at a commit, or `null` when the file does not exist there. */
   getFile(repo: RepoRef, path: string, sha: string): Promise<string | null>;
+  /**
+   * Sends the publication: the inline comments as one provider review that neither approves
+   * nor requests changes, then the summary comment through `upsertSummaryComment`.
+   */
+  publish(pr: PrRef, publication: Publication): Promise<void>;
+  /**
+   * Edits the summary comment an earlier review run left under the same identity, found by its
+   * hidden marker, or creates it when there is none.
+   */
+  upsertSummaryComment(pr: PrRef, body: string): Promise<void>;
 }
 
 /**

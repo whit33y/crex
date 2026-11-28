@@ -2,6 +2,7 @@ import type {
   ChangedFile,
   ChangedFileStatus,
   PrRef,
+  Publication,
   PullRequest,
   RepoRef,
   VcsProvider,
@@ -40,9 +41,50 @@ export class GitHubError extends Error {
 
 export const GITHUB_API_URL = 'https://api.github.com';
 
+/** Hidden marker by which a later review run finds its summary comment. */
+export const SUMMARY_COMMENT_MARKER = '<!-- crex:summary -->';
+
 /** The GitHub adapter of the VCS port. Octokit stays inside; only domain types come out. */
 export function createGitHubProvider(options: GitHubProviderOptions): VcsProvider {
   const octokit = createOctokit(options);
+  let identity: Promise<string | null> | undefined;
+  /** Login behind the token, or `null` when the token cannot read it (an installation token). */
+  const authenticatedLogin = () => (identity ??= whoAmI(octokit));
+
+  const upsertSummaryComment = async (pr: PrRef, body: string): Promise<void> => {
+    const owner = pr.repo.owner;
+    const repo = pr.repo.name;
+    const markedBody = `${SUMMARY_COMMENT_MARKER}\n${body}`;
+    const comments = await call(() =>
+      octokit.paginate(octokit.rest.issues.listComments, {
+        owner,
+        repo,
+        issue_number: pr.number,
+        per_page: 100,
+      }),
+    );
+    const marked = comments.filter((comment) => comment.body?.includes(SUMMARY_COMMENT_MARKER));
+    const me = marked.length > 0 ? await authenticatedLogin() : null;
+    const mine =
+      me === null
+        ? undefined
+        : marked.find((comment) => comment.user?.login.toLowerCase() === me.toLowerCase());
+
+    if (mine) {
+      await call(() =>
+        octokit.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body: markedBody }),
+      );
+    } else {
+      await call(() =>
+        octokit.rest.issues.createComment({
+          owner,
+          repo,
+          issue_number: pr.number,
+          body: markedBody,
+        }),
+      );
+    }
+  };
 
   return {
     kind: 'github',
@@ -99,7 +141,46 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
         throw toGitHubError(error);
       }
     },
+
+    async publish(pr: PrRef, publication: Publication): Promise<void> {
+      if (publication.inlineComments.length > 0) {
+        await call(() =>
+          octokit.rest.pulls.createReview({
+            owner: pr.repo.owner,
+            repo: pr.repo.name,
+            pull_number: pr.number,
+            commit_id: publication.commitSha,
+            // Always COMMENT: CRex never approves or requests changes (D37). Leaving the event
+            // out would create a pending review instead.
+            event: 'COMMENT',
+            body: `CRex left ${publication.inlineComments.length} inline comment(s); the summary comment has the rest.`,
+            comments: publication.inlineComments.map((comment) => ({
+              path: comment.path,
+              line: comment.endLine,
+              side: 'RIGHT' as const,
+              ...(comment.startLine < comment.endLine
+                ? { start_line: comment.startLine, start_side: 'RIGHT' as const }
+                : {}),
+              body: comment.body,
+            })),
+          }),
+        );
+      }
+      await upsertSummaryComment(pr, publication.summaryComment);
+    },
+
+    upsertSummaryComment,
   };
+}
+
+async function whoAmI(octokit: CrexOctokit): Promise<string | null> {
+  try {
+    return (await octokit.rest.users.getAuthenticated()).data.login;
+  } catch (error) {
+    // Installation tokens (including the Actions GITHUB_TOKEN) cannot read `GET /user`.
+    if (error instanceof RequestError && error.status === 403) return null;
+    throw toGitHubError(error);
+  }
 }
 
 function createOctokit({

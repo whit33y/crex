@@ -6,5 +6,6 @@ export {
   createGitHubProvider,
   GITHUB_API_URL,
   GitHubError,
+  SUMMARY_COMMENT_MARKER,
   type GitHubProviderOptions,
 } from './github';

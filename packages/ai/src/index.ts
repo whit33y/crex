@@ -11,4 +11,10 @@ export {
   type AiProvider,
   type ModelFromEnv,
 } from './env';
-export { createReviewModel } from './review-model';
+export { createReviewModel, type ReviewModelOptions } from './review-model';
+export {
+  InvalidModelOutputError,
+  STRUCTURED_OUTPUT_MODES,
+  structuredOutputModeFromEnv,
+  type StructuredOutputMode,
+} from './structured-output';
