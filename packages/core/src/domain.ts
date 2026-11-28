@@ -100,6 +100,40 @@ export const FOCUS_AREAS = [
 export type FocusArea = (typeof FOCUS_AREAS)[number];
 export type FocusWeight = 'off' | 'low' | 'medium' | 'high';
 
+/** A finding that cannot be published, with the reason. */
+export interface DroppedFinding {
+  finding: Finding;
+  reason: string;
+}
+
+/** Where each finding of a review run goes, decided by code and never by the model (D33). */
+export interface PlacedFindings {
+  /** Lines inside one diff hunk: published as inline comments. */
+  inline: Finding[];
+  /** Lines in a changed file but outside its hunks: listed in the summary comment. */
+  outsideHunks: Finding[];
+  /** Not publishable at all, e.g. a file outside the diff. */
+  dropped: DroppedFinding[];
+}
+
+/** A comment on lines of the new version of a file, carrying one finding. */
+export interface InlineComment {
+  path: string;
+  startLine: number;
+  endLine: number;
+  /** Markdown. */
+  body: string;
+}
+
+/** Everything a review run sends to the VCS for one pull request. */
+export interface Publication {
+  /** The head commit the review run read; inline comments refer to it. */
+  commitSha: string;
+  /** Markdown of the summary comment. The VCS adapter adds its hidden marker. */
+  summaryComment: string;
+  inlineComments: InlineComment[];
+}
+
 /** The part of the effective config that shapes what the model is asked. */
 export interface ReviewSettings {
   /** Language of comments and the summary, e.g. `en` or `pl`. */
