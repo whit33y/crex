@@ -65,6 +65,9 @@ export interface FakeIssueComment {
 
 const API = 'https://api.github.com';
 
+/** Largest file whose content the contents API returns in its JSON form. */
+const CONTENTS_JSON_LIMIT = 1024 * 1024;
+
 export function createFakeGitHub(baseUrl: string = API) {
   const pulls = new Map<
     string,
@@ -163,12 +166,18 @@ export function createFakeGitHub(baseUrl: string = API) {
         ? trees.get(`${params.owner}/${params.repo}@${ref}`)?.get(path)
         : undefined;
       if (content === undefined) return notFound();
-      if (request.headers.get('accept')?.includes('raw')) return HttpResponse.text(content);
+      if (request.headers.get('accept')?.includes('raw')) {
+        return new HttpResponse(content, {
+          headers: { 'content-type': 'application/vnd.github.raw' },
+        });
+      }
+      // Like GitHub, the JSON form carries no content for a file over 1 MB.
+      const tooLarge = Buffer.byteLength(content) > CONTENTS_JSON_LIMIT;
       return HttpResponse.json({
         type: 'file',
         path,
-        encoding: 'base64',
-        content: Buffer.from(content).toString('base64'),
+        encoding: tooLarge ? 'none' : 'base64',
+        content: tooLarge ? '' : Buffer.from(content).toString('base64'),
       });
     }),
 

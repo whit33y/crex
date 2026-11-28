@@ -160,14 +160,19 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
 
     async getFile(repo: RepoRef, path: string, sha: string): Promise<string | null> {
       try {
+        // The raw media type returns the file itself, up to 100 MB; the JSON form leaves the
+        // content empty above 1 MB. A directory still comes back as a JSON listing.
         const { data } = await octokit.rest.repos.getContent({
           owner: repo.owner,
           repo: repo.name,
           path,
           ref: sha,
+          mediaType: { format: 'raw' },
         });
-        if (Array.isArray(data) || data.type !== 'file' || !('content' in data)) return null;
-        return Buffer.from(data.content, 'base64').toString('utf8');
+        const body: unknown = data;
+        if (typeof body === 'string') return body;
+        if (body instanceof ArrayBuffer) return Buffer.from(body).toString('utf8');
+        return null;
       } catch (error) {
         if (error instanceof RequestError && error.status === 404) return null;
         throw toGitHubError(error);

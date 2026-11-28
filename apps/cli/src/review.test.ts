@@ -130,6 +130,33 @@ describe('crex review --dry-run', () => {
     expect(promptsSeenBy(model)[0]).toContain('new');
   });
 
+  it('reads a changed file larger than 1 MB in full', async () => {
+    const lines = Array.from({ length: 50_000 }, (_, i) => `const line${i + 1} = ${i + 1};`);
+    github.addPullRequest({
+      owner: 'acme',
+      repo: 'shop',
+      number: 10,
+      files: [
+        {
+          path: 'src/huge.ts',
+          patch: '@@ -25000 +25000 @@\n-const old = 0;\n+const line25000 = 25000;',
+          content: `${lines.join('\n')}\n`,
+        },
+      ],
+    });
+    const model = replyingModel({ summary: 'Changes huge.', findings: [] });
+
+    const code = await runCli(
+      ['review', '--repo', 'acme/shop', '--pr', '10', '--dry-run'],
+      captureIo({ model }).io,
+    );
+
+    expect(code).toBe(0);
+    // Too large to send whole: the model gets the hunk with the lines of the file around it.
+    expect(promptsSeenBy(model)[0]).toContain('const line24995 = 24995;');
+    expect(promptsSeenBy(model)[0]).toContain('const line25005 = 25005;');
+  });
+
   it('lists files without a patch as not reviewed and keeps them from the model', async () => {
     github.addPullRequest({
       owner: 'acme',
