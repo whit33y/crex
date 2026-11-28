@@ -276,6 +276,33 @@ describe('.crex.yaml', () => {
     expect(model.doGenerateCalls).toHaveLength(1);
   });
 
+  it('publishes nothing for a skipped pull request when not in --dry-run', async () => {
+    addPullRequest([changed('src/cart.ts')], { draft: true });
+    const model = replyingModel({ summary: 'Changes things.', findings: [] });
+    const { io, stdout } = captureIo({ model });
+
+    const code = await runCli(['review', '--repo', 'acme/shop', '--pr', '7'], io);
+
+    expect(code).toBe(0);
+    expect(stdout()).toMatch(/skipped/i);
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(github.writeRequests()).toEqual([]);
+  });
+
+  it('publishes nothing for an invalid file when not in --dry-run', async () => {
+    addPullRequest([changed('src/cart.ts')]);
+    crexYamlAt(BASE, ['triggers:', '  skipDrafts: sometimes'].join('\n'));
+    const model = replyingModel({ summary: 'Changes things.', findings: [] });
+    const { io, stderr } = captureIo({ model });
+
+    const code = await runCli(['review', '--repo', 'acme/shop', '--pr', '7'], io);
+
+    expect(code).toBe(1);
+    expect(stderr()).toContain('triggers.skipDrafts');
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(github.writeRequests()).toEqual([]);
+  });
+
   it('skips a pull request by dependabot[bot] by default', async () => {
     addPullRequest([changed('package.json', '{}\n')], { author: 'dependabot[bot]' });
 
