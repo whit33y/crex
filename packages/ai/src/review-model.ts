@@ -1,8 +1,8 @@
 import { CATEGORIES, SEVERITIES, type ReviewModel } from '@crex/core';
 import { composeReviewPrompt } from '@crex/prompts';
-import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import type { AiLanguageModel } from './env';
+import { generateStructured } from './structured-output';
 
 /** What the model must return for one file group. */
 export const fileGroupReviewSchema = z.object({
@@ -27,20 +27,14 @@ export function createReviewModel(model: AiLanguageModel): ReviewModel {
     name: model.modelId,
     async reviewFileGroup(request) {
       const { system, prompt } = composeReviewPrompt(request);
-      const result = await generateText({
+      const { output, usage } = await generateStructured({
         model,
+        schema: fileGroupReviewSchema,
+        name: 'file_group_review',
         system,
         prompt,
-        output: Output.object({ schema: fileGroupReviewSchema, name: 'file_group_review' }),
       });
-      return {
-        summary: result.output.summary,
-        findings: result.output.findings,
-        usage: {
-          inputTokens: result.totalUsage.inputTokens ?? 0,
-          outputTokens: result.totalUsage.outputTokens ?? 0,
-        },
-      };
+      return { summary: output.summary, findings: output.findings, usage };
     },
   };
 }
