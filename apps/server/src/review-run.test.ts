@@ -45,6 +45,13 @@ const FINDING = {
   confidence: 0.8,
 };
 
+/** Writes to GitHub other than starting and completing the status check. */
+const writesBesidesStatusCheck = () =>
+  server.github
+    .writeRequests()
+    .filter((r) => !/\/check-runs(\/|$)/.test(r.url.pathname))
+    .map((r) => `${r.method} ${r.url.pathname}`);
+
 const reviewer = () => replyingModel({ summary: 'Adds a cart total.', findings: [FINDING] });
 
 describe('a pull request event', () => {
@@ -85,7 +92,7 @@ describe('the review run', () => {
     expect(server.github.commentsOn('acme', 'shop', 7)).toHaveLength(1);
   });
 
-  it('skips a draft pull request when triggers.skipDrafts is on and writes nothing', async () => {
+  it('skips a draft pull request when triggers.skipDrafts is on and writes nothing but the status check', async () => {
     await server.start({ model: reviewer() });
     const pr = addCartPullRequest({ draft: true });
     server.github.addFile(
@@ -101,10 +108,12 @@ describe('the review run', () => {
     const [run] = await server.settled();
     expect(run).toMatchObject({ status: 'skipped', error: null });
     expect(run!.skipReason).toMatch(/draft/i);
-    expect(server.github.writeRequests()).toEqual([]);
+    expect(server.github.reviewsOn('acme', 'shop', 7)).toEqual([]);
+    expect(server.github.commentsOn('acme', 'shop', 7)).toEqual([]);
+    expect(writesBesidesStatusCheck()).toEqual([]);
   });
 
-  it('fails with the model error and writes nothing to GitHub', async () => {
+  it('fails with the model error and writes nothing to GitHub but the status check', async () => {
     await server.start({ model: failingModel('the model is overloaded') });
     const pr = addCartPullRequest();
 
@@ -114,7 +123,9 @@ describe('the review run', () => {
     expect(run).toMatchObject({ status: 'failed', skipReason: null });
     expect(run!.error).toContain('the model is overloaded');
     expect(run!.finishedAt).toBeInstanceOf(Date);
-    expect(server.github.writeRequests()).toEqual([]);
+    expect(server.github.reviewsOn('acme', 'shop', 7)).toEqual([]);
+    expect(server.github.commentsOn('acme', 'shop', 7)).toEqual([]);
+    expect(writesBesidesStatusCheck()).toEqual([]);
   });
 
   it('edits the summary comment of an earlier review run, found by marker and bot login', async () => {
@@ -136,7 +147,9 @@ describe('the review run', () => {
     expect(comments).toHaveLength(2);
     expect(comments[0]).toEqual(foreign);
     expect(comments[1]!.author).toBe(BOT_LOGIN);
-    const edits = server.github.writeRequests().filter((request) => request.method === 'PATCH');
+    const edits = server.github
+      .writeRequests()
+      .filter((r) => r.method === 'PATCH' && r.url.pathname.includes('/issues/comments/'));
     expect(edits).toHaveLength(1);
     expect(edits[0]!.url.pathname).toBe(`/repos/acme/shop/issues/comments/${comments[1]!.id}`);
   });
@@ -156,6 +169,76 @@ describe('the review run', () => {
     expect(run!.jobId).toEqual(expect.any(String));
     expect(run!.startedAt).toBeInstanceOf(Date);
     expect(run!.finishedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('the status check', () => {
+  it('starts crex/review on the head commit as in progress and completes it as success after the publication', async () => {
+    await server.start({ model: reviewer() });
+    const pr = addCartPullRequest();
+
+    await server.deliverPullRequest('opened', pr);
+    await server.settled();
+
+    const checkRuns = server.github.checkRunsOn('acme', 'shop');
+    expect(checkRuns).toHaveLength(1);
+    const [checkRun] = checkRuns;
+    expect(checkRun).toMatchObject({ name: 'crex/review', headSha: 'head777', author: BOT_LOGIN });
+    expect(checkRun!.history.map(({ status, conclusion }) => [status, conclusion])).toEqual([
+      ['in_progress', undefined],
+      ['completed', 'success'],
+    ]);
+    expect(checkRun!.output?.title).toBe('1 inline comment, 0 findings in the summary comment');
+    expect(checkRun!.output?.summary).toContain('Adds a cart total.');
+    // Started before the publication, completed after it.
+    const writes = server.github.writeRequests().map((r) => `${r.method} ${r.url.pathname}`);
+    expect(writes).toEqual([
+      'POST /repos/acme/shop/check-runs',
+      'POST /repos/acme/shop/pulls/7/reviews',
+      'POST /repos/acme/shop/issues/7/comments',
+      `PATCH /repos/acme/shop/check-runs/${checkRun!.id}`,
+    ]);
+  });
+
+  it('stores the check run id on the review run', async () => {
+    await server.start({ model: reviewer() });
+    await server.deliverPullRequest('opened', addCartPullRequest());
+
+    const [run] = await server.settled();
+    const [checkRun] = server.github.checkRunsOn('acme', 'shop');
+    expect(run!.statusCheckId).toBe(String(checkRun!.id));
+  });
+
+  it('completes as skipped with the skip reason for a skipped review run', async () => {
+    await server.start({ model: reviewer() });
+    const pr = addCartPullRequest({ draft: true });
+    server.github.addFile(
+      'acme',
+      'shop',
+      pr.baseSha,
+      '.crex.yaml',
+      'triggers:\n  skipDrafts: true\n',
+    );
+
+    await server.deliverPullRequest('opened', pr);
+    const [run] = await server.settled();
+
+    const [checkRun, ...others] = server.github.checkRunsOn('acme', 'shop');
+    expect(others).toEqual([]);
+    expect(checkRun).toMatchObject({ status: 'completed', conclusion: 'skipped' });
+    expect(checkRun!.output?.summary).toContain(run!.skipReason);
+  });
+
+  it('completes as failure with the error message when the model fails', async () => {
+    await server.start({ model: failingModel('the model is overloaded') });
+
+    await server.deliverPullRequest('opened', addCartPullRequest());
+    await server.settled();
+
+    const [checkRun, ...others] = server.github.checkRunsOn('acme', 'shop');
+    expect(others).toEqual([]);
+    expect(checkRun).toMatchObject({ status: 'completed', conclusion: 'failure' });
+    expect(checkRun!.output?.summary).toContain('the model is overloaded');
   });
 });
 

@@ -153,6 +153,21 @@ export interface Publication {
   inlineComments: InlineComment[];
 }
 
+/**
+ * How a status check ends (D59): `success` once the publication is sent, `skipped` for a
+ * skipped review run, `failure` on error. `neutral` is never used.
+ */
+export type StatusCheckConclusion = 'success' | 'skipped' | 'failure';
+
+/** The final state of a status check, shown on the pull request's head commit. */
+export interface StatusCheckResult {
+  conclusion: StatusCheckConclusion;
+  /** One line, e.g. `2 inline comments, 1 finding in the summary comment`. */
+  title: string;
+  /** Markdown with the details, e.g. the skip reason or the error message. */
+  text: string;
+}
+
 /** Instructions from `.crex.yaml` for the files matching a glob, e.g. `src/api/**`. */
 export interface PathInstructions {
   path: string;

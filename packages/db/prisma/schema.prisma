@@ -89,6 +89,9 @@ model ReviewRun {
   skipReason    String?
   /// Why the review run failed. Nothing is posted to the pull request then.
   error         String?
+  /// The provider's id of the status check (on GitHub the check run id), so completion and
+  /// cleanup update the status check the review run started.
+  statusCheckId String?
   /// The model of a completed review run, as named in the summary comment footer.
   modelName     String?
   inputTokens   Int?
