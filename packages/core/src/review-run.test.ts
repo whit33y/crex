@@ -66,7 +66,7 @@ function depsWithTwoFileGroups(model: ReviewModel): ReviewRunDeps {
 }
 
 describe('the review run outcome', () => {
-  it('lists every model call with its role, tokens and latency', async () => {
+  it('lists every LLM call with its role, tokens and latency', async () => {
     let groupCalls = 0;
     const model: ReviewModel = {
       name: 'mock-model',
@@ -91,12 +91,12 @@ describe('the review run outcome', () => {
 
     expect(outcome.status).toBe('completed');
     if (outcome.status !== 'completed') return;
-    expect(outcome.modelCalls).toEqual([
-      { role: 'review', inputTokens: 100, outputTokens: 20, latencyMs: expect.any(Number) },
-      { role: 'review', inputTokens: 200, outputTokens: 40, latencyMs: expect.any(Number) },
-      { role: 'summary', inputTokens: 50, outputTokens: 10, latencyMs: expect.any(Number) },
+    expect(outcome.llmCalls).toEqual([
+      { role: 'file_group', inputTokens: 100, outputTokens: 20, latencyMs: expect.any(Number) },
+      { role: 'file_group', inputTokens: 200, outputTokens: 40, latencyMs: expect.any(Number) },
+      { role: 'summary_merge', inputTokens: 50, outputTokens: 10, latencyMs: expect.any(Number) },
     ]);
-    for (const call of outcome.modelCalls) expect(call.latencyMs).toBeGreaterThanOrEqual(0);
+    for (const call of outcome.llmCalls) expect(call.latencyMs).toBeGreaterThanOrEqual(0);
     // The summed usage for the footer stays as it was.
     expect(outcome.usage).toEqual({ inputTokens: 350, outputTokens: 70 });
   });

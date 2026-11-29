@@ -272,7 +272,7 @@ describe('crex review publishes the review run', () => {
     expect(github.commentsOn('acme', 'shop', 7)[0]!.body).toContain('Nothing to see here.');
   });
 
-  it('sends nothing to the pull request and exits 1 when the model call fails', async () => {
+  it('sends nothing to the pull request and exits 1 when the LLM call fails', async () => {
     addCartPullRequest();
     const { io, stderr } = captureIo({ model: failingModel('provider is down') });
 

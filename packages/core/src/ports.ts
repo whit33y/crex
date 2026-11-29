@@ -117,6 +117,6 @@ export interface ReviewModel {
   /** Tokens the model takes in one call; file groups are sized from it. */
   readonly contextWindow: number;
   reviewFileGroup(request: FileGroupRequest): Promise<FileGroupResult>;
-  /** The `summary` role: merges the summaries of several file groups into one. */
+  /** The `summary_merge` role: merges the summaries of several file groups into one. */
   mergeSummaries(request: SummaryMergeRequest): Promise<MergedSummary>;
 }

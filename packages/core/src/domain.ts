@@ -62,7 +62,7 @@ export interface HunkExcerpt {
   lines: ExcerptLine[];
 }
 
-/** A set of files reviewed together in one model call. */
+/** A set of files reviewed together in one LLM call. */
 export interface FileGroup {
   files: ReviewFile[];
 }
@@ -122,12 +122,13 @@ export type FocusWeight = 'off' | 'low' | 'medium' | 'high';
 /** Why a finding cannot be published, as the review run history records it (D60). */
 export type DropCause = 'not_in_diff' | 'ignored';
 
-/** A finding that cannot be published, with the reason. */
+/** A finding that cannot be published, with why. */
 export interface DroppedFinding {
   finding: Finding;
+  /** Why, as a code for the review run history. */
   cause: DropCause;
   /** The cause in words, for people. */
-  reason: string;
+  explanation: string;
 }
 
 /** Where each finding of a review run goes, decided by code and never by the model (D33). */

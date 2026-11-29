@@ -19,7 +19,7 @@ export interface ReviewRunDeps {
 
 export interface ReviewRunInput {
   pr: PrRef;
-  /** Stops the review run between steps and cancels model calls once aborted. */
+  /** Stops the review run between steps and cancels LLM calls once aborted. */
   signal?: AbortSignal;
 }
 
@@ -35,18 +35,21 @@ export interface CompletedReviewRun {
   notReviewed: NotReviewedFile[];
   /** Model name, for the footer. */
   model: string;
-  /** Summed over every model call, for the footer. */
+  /** Summed over every LLM call, for the footer. */
   usage: TokenUsage;
-  /** Every model call of the review run, in order, for the review run history. */
-  modelCalls: ModelCall[];
+  /** Every LLM call of the review run, in order, for the review run history. */
+  llmCalls: LlmCall[];
 }
 
-/** The part a model call plays in a review run (spec 5.3). */
-export type ModelCallRole = 'review' | 'summary';
+/**
+ * The part an LLM call plays in a review run (spec 5.3): reviewing one file group, or merging
+ * the summaries of several file groups into one.
+ */
+export type LlmCallRole = 'file_group' | 'summary_merge';
 
-/** One call to the model: one file group review or the summary merge. */
-export interface ModelCall extends TokenUsage {
-  role: ModelCallRole;
+/** One LLM call: one file group review or the summary merge. */
+export interface LlmCall extends TokenUsage {
+  role: LlmCallRole;
   /** Wall-clock time from request to answer, in milliseconds. */
   latencyMs: number;
 }
@@ -92,15 +95,15 @@ export async function performReviewRun(
 
   const findings: Finding[] = [];
   const summaries: string[] = [];
-  const modelCalls: ModelCall[] = [];
+  const llmCalls: LlmCall[] = [];
   const timed = async <T extends { usage: TokenUsage }>(
-    role: ModelCallRole,
+    role: LlmCallRole,
     call: () => Promise<T>,
   ): Promise<T> => {
     signal?.throwIfAborted();
     const started = performance.now();
     const result = await call();
-    modelCalls.push({
+    llmCalls.push({
       role,
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
@@ -110,7 +113,7 @@ export async function performReviewRun(
   };
 
   for (const group of context.groups) {
-    const result = await timed('review', () =>
+    const result = await timed('file_group', () =>
       deps.model.reviewFileGroup({ pullRequest, group, settings: config.settings, signal }),
     );
     findings.push(...result.findings);
@@ -120,15 +123,15 @@ export async function performReviewRun(
   signal?.throwIfAborted();
   let summary = summaries[0] ?? '';
   if (summaries.length > 1) {
-    const merged = await timed('summary', () =>
+    const merged = await timed('summary_merge', () =>
       deps.model.mergeSummaries({ pullRequest, summaries, settings: config.settings, signal }),
     );
     summary = merged.summary;
   }
 
   const usage: TokenUsage = {
-    inputTokens: modelCalls.reduce((sum, call) => sum + call.inputTokens, 0),
-    outputTokens: modelCalls.reduce((sum, call) => sum + call.outputTokens, 0),
+    inputTokens: llmCalls.reduce((sum, call) => sum + call.inputTokens, 0),
+    outputTokens: llmCalls.reduce((sum, call) => sum + call.outputTokens, 0),
   };
 
   return {
@@ -147,7 +150,7 @@ export async function performReviewRun(
     notReviewed: context.notReviewed,
     model: deps.model.name,
     usage,
-    modelCalls,
+    llmCalls,
   };
 }
 

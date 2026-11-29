@@ -144,13 +144,13 @@ model Finding {
   @@map("findings")
 }
 
-/// The part a model call plays in a review run (spec 5.3).
+/// The part an LLM call plays in a review run (spec 5.3).
 enum LlmCallRole {
-  review
-  summary
+  file_group
+  summary_merge
 }
 
-/// One call to the model in a completed review run: a file group review or the summary merge.
+/// One LLM call in a completed review run: a file group review or the summary merge.
 model LlmCall {
   id           String      @id @default(uuid())
   reviewRunId  String

@@ -5,7 +5,7 @@ import { INSTALLATION_ID, useServer } from './testing/harness';
 
 /**
  * Seam 1: the review run history (D50, D60). Signed webhooks go in; the test reads what the
- * database keeps about the review run: its findings and model calls, and the deliveries.
+ * database keeps about the review run: its findings and LLM calls, and the deliveries.
  */
 
 const server = useServer();
@@ -117,7 +117,7 @@ function addedFile(path: string, lines: number): FakeFile {
   };
 }
 
-describe('model calls of a completed review run', () => {
+describe('LLM calls of a completed review run', () => {
   it('are stored per call, two file groups and the summary merge, adding up to the totals', async () => {
     await server.start({
       model: groupAwareModel({
@@ -139,14 +139,18 @@ describe('model calls of a completed review run', () => {
 
     expect(run).toMatchObject({ status: 'completed', inputTokens: 2700, outputTokens: 200 });
     const calls = await server.db().llmCall.findMany({ where: { reviewRunId: run!.id } });
-    expect(calls.map((call) => call.role).sort()).toEqual(['review', 'review', 'summary']);
+    expect(calls.map((call) => call.role).sort()).toEqual([
+      'file_group',
+      'file_group',
+      'summary_merge',
+    ]);
     for (const call of calls) {
       expect(call.modelName).toBe('mock-model');
       expect(call.latencyMs).toBeGreaterThanOrEqual(0);
     }
     expect(calls.reduce((sum, call) => sum + call.inputTokens, 0)).toBe(run!.inputTokens);
     expect(calls.reduce((sum, call) => sum + call.outputTokens, 0)).toBe(run!.outputTokens);
-    expect(calls.find((call) => call.role === 'summary')).toMatchObject({
+    expect(calls.find((call) => call.role === 'summary_merge')).toMatchObject({
       inputTokens: 300,
       outputTokens: 40,
     });

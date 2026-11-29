@@ -189,7 +189,7 @@ describe('crex review --dry-run', () => {
     expect(github.writeRequests()).toEqual([]);
   });
 
-  it('exits 1 with the reason when the model call fails', async () => {
+  it('exits 1 with the reason when the LLM call fails', async () => {
     addCartPullRequest();
     const { io, stdout, stderr } = captureIo({ model: failingModel('provider is down') });
 

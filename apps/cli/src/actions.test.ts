@@ -128,7 +128,7 @@ describe('crex review in GitHub Actions', () => {
     ['a fork', 'mallory/shop'],
     ['a deleted fork', null],
   ])(
-    'skips a pull request from %s: no model call, no write to GitHub, exit 0',
+    'skips a pull request from %s: no LLM call, no write to GitHub, exit 0',
     async (_, headRepo) => {
       github.addPullRequest({
         owner: 'acme',

@@ -36,12 +36,12 @@ export function findingRows(
   ];
 }
 
-/** Every model call of a completed review run, with the model that answered it. */
+/** Every LLM call of a completed review run, with the model that answered it. */
 export function llmCallRows(
   reviewRunId: string,
   outcome: CompletedReviewRun,
 ): Prisma.LlmCallCreateManyInput[] {
-  return outcome.modelCalls.map((call) => ({
+  return outcome.llmCalls.map((call) => ({
     reviewRunId,
     role: call.role,
     modelName: outcome.model,

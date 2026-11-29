@@ -30,8 +30,8 @@ export function placeFindings(
     if (!hunks) {
       placed.dropped.push(
         ignoredPaths.has(finding.file)
-          ? { finding, cause: 'ignored', reason: IGNORED }
-          : { finding, cause: 'not_in_diff', reason: NOT_IN_DIFF },
+          ? { finding, cause: 'ignored', explanation: IGNORED }
+          : { finding, cause: 'not_in_diff', explanation: NOT_IN_DIFF },
       );
       continue;
     }

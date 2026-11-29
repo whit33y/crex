@@ -116,7 +116,7 @@ describe('a review run whose job pg-boss failed while the model was still thinki
   });
 });
 
-describe('a server stopped while a model call never answers', () => {
+describe('a server stopped while an LLM call never answers', () => {
   it('leaves a failed review run and a failed status check after the next start, and nothing published', async () => {
     const first = await server.start({ model: hangingModel(), ...FAST });
     await server.deliverPullRequest('opened', addCartPullRequest());

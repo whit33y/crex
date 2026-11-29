@@ -4,7 +4,7 @@ import { useFakeGitHub, promptsSeenBy, scriptedModel, type ModelReply } from '@c
 
 /**
  * Seam 1: structured output of the model (JSON Schema or prompt mode) and the one repair
- * attempt for invalid output, seen from the outside: model calls, stdout, stderr, exit code
+ * attempt for invalid output, seen from the outside: LLM calls, stdout, stderr, exit code
  * and requests to GitHub.
  */
 

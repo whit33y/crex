@@ -98,9 +98,9 @@ function formatDryRun(outcome: CompletedReviewRun): string {
   if (dropped.length > 0) {
     lines.push('', `Dropped (${dropped.length})`);
     lines.push(
-      ...dropped.flatMap(({ finding, reason }) => [
+      ...dropped.flatMap(({ finding, explanation }) => [
         ...formatFinding(finding),
-        `  Reason: ${reason}`,
+        `  Reason: ${explanation}`,
       ]),
     );
   }
