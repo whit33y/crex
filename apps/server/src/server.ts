@@ -10,7 +10,7 @@ import { createDb, pingDb } from '@crex/db';
 import { createGitHubApp } from '@crex/vcs';
 import type { Hono } from 'hono';
 import { createApp } from './app';
-import { aiEnvOf, type ServerEnv } from './env';
+import { aiEnvOf, type AllServerEnv, type ServerEnv, type WorkerServerEnv } from './env';
 import { consoleLog, type Log } from './log';
 import { REVIEW_RUN_QUEUE, startQueue, type ReviewRunJob } from './queue';
 import { performQueuedReviewRun, queueReviewRun } from './review-runs';
@@ -40,11 +40,69 @@ export class StartupError extends Error {
 }
 
 /**
- * Starts CRex in server mode: the HTTP app with the webhook endpoint, and the worker that
- * performs queued review runs, in one process.
+ * Starts CRex in server mode, in the role CREX_ROLE names (D52): `api` serves HTTP and queues
+ * jobs, `worker` performs queued review runs, `all` does both in one process. Every role answers
+ * `/healthz` and `/readyz`.
  */
 export async function startServer(env: ServerEnv, options: ServerOptions): Promise<RunningServer> {
   const log = options.log ?? consoleLog;
+  // The worker's GitHub App and model are checked before anything else starts.
+  const worker = env.CREX_ROLE === 'api' ? undefined : await prepareWorker(env, options);
+
+  const db = createDb(env.DATABASE_URL);
+  const boss = await startQueue(env.DATABASE_URL, log);
+  if (worker) {
+    const deps = { db, log, ...worker };
+    await boss.work<ReviewRunJob>(
+      REVIEW_RUN_QUEUE,
+      { localConcurrency: env.CREX_WORKER_CONCURRENCY },
+      async ([job]) => {
+        if (job) await performQueuedReviewRun(deps, job.data.reviewRunId);
+      },
+    );
+  }
+
+  const app = createApp({
+    version: options.version,
+    checkReady: () => pingDb(db),
+    webDir: env.CREX_WEB_DIR,
+    webhooks:
+      env.CREX_ROLE === 'worker'
+        ? undefined
+        : createWebhookRoutes({
+            githubSecret: env.CREX_GITHUB_WEBHOOK_SECRET,
+            queueReviewRun: (event) => queueReviewRun({ db, boss, log }, event),
+            log,
+          }),
+  });
+
+  let server: ServerType | undefined;
+  if (options.listen ?? true) {
+    server = serve({ fetch: app.fetch, hostname: env.CREX_HOST, port: env.CREX_PORT }, (info) => {
+      const as = worker ? ` as ${worker.botLogin}` : '';
+      log(
+        `CRex ${options.version} (${env.CREX_ROLE}) listening on http://${info.address}:${info.port}${as}`,
+      );
+    });
+  }
+
+  return {
+    app,
+    close: async () => {
+      if (server) {
+        const listening = server;
+        await new Promise<void>((resolve, reject) =>
+          listening.close((error) => (error ? reject(error) : resolve())),
+        );
+      }
+      await boss.stop({ graceful: true });
+      await db.$disconnect();
+    },
+  };
+}
+
+/** Authenticates as the GitHub App, learns its bot login and builds the model. */
+async function prepareWorker(env: WorkerServerEnv | AllServerEnv, options: ServerOptions) {
   const github = createGitHubApp({
     appId: env.CREX_GITHUB_APP_ID,
     privateKey: env.CREX_GITHUB_APP_PRIVATE_KEY,
@@ -63,45 +121,5 @@ export async function startServer(env: ServerEnv, options: ServerOptions): Promi
     structuredOutput: structuredOutputModeFromEnv(ai),
     contextWindow: contextWindowFromEnv(ai, languageModel.modelId),
   });
-
-  const db = createDb(env.DATABASE_URL);
-  const boss = await startQueue(env.DATABASE_URL, log);
-  await boss.work<ReviewRunJob>(REVIEW_RUN_QUEUE, async ([job]) => {
-    if (job)
-      await performQueuedReviewRun({ db, github, botLogin, model, log }, job.data.reviewRunId);
-  });
-
-  const app = createApp({
-    version: options.version,
-    checkReady: () => pingDb(db),
-    webDir: env.CREX_WEB_DIR,
-    webhooks: createWebhookRoutes({
-      githubSecret: env.CREX_GITHUB_WEBHOOK_SECRET,
-      queueReviewRun: (event) => queueReviewRun({ db, boss, log }, event),
-      log,
-    }),
-  });
-
-  let server: ServerType | undefined;
-  if (options.listen ?? true) {
-    server = serve({ fetch: app.fetch, hostname: env.CREX_HOST, port: env.CREX_PORT }, (info) => {
-      log(
-        `CRex ${options.version} listening on http://${info.address}:${info.port} as ${botLogin}`,
-      );
-    });
-  }
-
-  return {
-    app,
-    close: async () => {
-      if (server) {
-        const listening = server;
-        await new Promise<void>((resolve, reject) =>
-          listening.close((error) => (error ? reject(error) : resolve())),
-        );
-      }
-      await boss.stop({ graceful: true });
-      await db.$disconnect();
-    },
-  };
+  return { github, botLogin, model };
 }

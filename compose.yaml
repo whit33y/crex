@@ -37,6 +37,9 @@ services:
       CREX_AI_BASE_URL: ${CREX_AI_BASE_URL:-}
       CREX_AI_STRUCTURED_OUTPUT: ${CREX_AI_STRUCTURED_OUTPUT:-}
       CREX_AI_CONTEXT_WINDOW: ${CREX_AI_CONTEXT_WINDOW:-}
+      # api, worker or all (default); review runs one worker performs at once (default 2).
+      CREX_ROLE: ${CREX_ROLE:-}
+      CREX_WORKER_CONCURRENCY: ${CREX_WORKER_CONCURRENCY:-}
     ports:
       - '3000:3000'
 
