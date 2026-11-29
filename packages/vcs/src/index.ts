@@ -6,6 +6,7 @@ export {
   createGitHubProvider,
   GITHUB_API_URL,
   GitHubError,
+  STATUS_CHECK_NAME,
   SUMMARY_COMMENT_MARKER,
   type GitHubProviderOptions,
   type TokenSource,

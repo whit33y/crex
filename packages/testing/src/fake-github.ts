@@ -66,6 +66,24 @@ export interface FakeIssueComment {
   author: string;
 }
 
+/** One state of a check run, as a create or update request left it. */
+export interface FakeCheckRunState {
+  status: string;
+  conclusion?: string;
+  output?: { title?: string; summary?: string; text?: string };
+}
+
+/** A check run (`POST /repos/{owner}/{repo}/check-runs`) with its current state. */
+export interface FakeCheckRun extends FakeCheckRunState {
+  id: number;
+  name: string;
+  headSha: string;
+  /** Login of the account that created it. */
+  author: string;
+  /** Every state, from the create request on, in order. */
+  history: FakeCheckRunState[];
+}
+
 /** A GitHub App the fake knows: it checks the App's JWTs and issues installation tokens. */
 export interface FakeGitHubApp {
   id: number;
@@ -96,6 +114,9 @@ export function createFakeGitHub(baseUrl: string = API) {
   const reviews = new Map<string, FakeReview[]>();
   const issueComments = new Map<string, FakeIssueComment[]>();
   let nextCommentId = 1000;
+  /** `${owner}/${repo}` -> check runs */
+  const checkRuns = new Map<string, FakeCheckRun[]>();
+  let nextCheckRunId = 5000;
   /** Login behind the token; `null` makes `GET /user` answer 403 like an installation token. */
   let authenticatedUser: string | null = 'crex-bot';
   let app: (FakeGitHubApp & { key: KeyObject }) | undefined;
@@ -156,6 +177,9 @@ export function createFakeGitHub(baseUrl: string = API) {
   };
 
   const notFound = () => HttpResponse.json({ message: 'Not Found' }, { status: 404 });
+
+  const checksNeedApp = () =>
+    HttpResponse.json({ message: 'You must authenticate via a GitHub App.' }, { status: 403 });
 
   const handlers = [
     http.get(`${baseUrl}/app`, ({ request }) => {
@@ -306,6 +330,37 @@ export function createFakeGitHub(baseUrl: string = API) {
       return HttpResponse.json(toApiComment(comment));
     }),
 
+    http.post(`${baseUrl}/repos/:owner/:repo/check-runs`, async ({ request, params }) => {
+      const body = await recordWrite(request);
+      // Like GitHub, only a GitHub App may create check runs (D66).
+      if (installationOf(request) === undefined) return checksNeedApp();
+      const state = checkRunState(body, { status: 'queued' });
+      const checkRun: FakeCheckRun = {
+        id: nextCheckRunId++,
+        name: String(body.name),
+        headSha: String(body.head_sha),
+        author: actor(request),
+        ...state,
+        history: [state],
+      };
+      listOf(checkRuns, `${params.owner}/${params.repo}`).push(checkRun);
+      return HttpResponse.json(toApiCheckRun(checkRun), { status: 201 });
+    }),
+
+    http.patch(`${baseUrl}/repos/:owner/:repo/check-runs/:id`, async ({ request, params }) => {
+      const body = await recordWrite(request);
+      if (installationOf(request) === undefined) return checksNeedApp();
+      const checkRun = checkRuns
+        .get(`${params.owner}/${params.repo}`)
+        ?.find((c) => c.id === Number(params.id));
+      if (!checkRun) return notFound();
+      const { history, ...current } = checkRun;
+      const state = checkRunState(body, current);
+      Object.assign(checkRun, state);
+      history.push(state);
+      return HttpResponse.json(toApiCheckRun(checkRun));
+    }),
+
     http.all('*', ({ request }) => {
       unhandledRequests.push(record(request));
       return HttpResponse.json({ message: 'Not handled by the fake GitHub' }, { status: 501 });
@@ -333,6 +388,10 @@ export function createFakeGitHub(baseUrl: string = API) {
     /** Pull request reviews CRex created on a pull request, in order. */
     reviewsOn: (owner: string, repo: string, number: number): FakeReview[] =>
       reviews.get(`${owner}/${repo}#${number}`) ?? [],
+
+    /** Check runs created in a repository, in order. */
+    checkRunsOn: (owner: string, repo: string): FakeCheckRun[] =>
+      checkRuns.get(`${owner}/${repo}`) ?? [],
 
     /** The conversation comments on a pull request, in order. */
     commentsOn: (owner: string, repo: string, number: number): FakeIssueComment[] =>
@@ -404,6 +463,7 @@ export function createFakeGitHub(baseUrl: string = API) {
       trees.clear();
       reviews.clear();
       issueComments.clear();
+      checkRuns.clear();
       authenticatedUser = 'crex-bot';
       app = undefined;
       installationTokens.clear();
@@ -418,6 +478,35 @@ function toApiComment(comment: FakeIssueComment) {
   // GitHub Apps and the Actions token write as `name[bot]`, a user of type Bot.
   const type = comment.author.endsWith('[bot]') ? 'Bot' : 'User';
   return { id: comment.id, body: comment.body, user: { login: comment.author, type } };
+}
+
+/** The state a check run create or update request sets, on top of the `current` one. */
+function checkRunState(
+  body: Record<string, unknown>,
+  current: FakeCheckRunState,
+): FakeCheckRunState {
+  const state: FakeCheckRunState = { ...current };
+  if (typeof body.status === 'string') state.status = body.status;
+  if (typeof body.conclusion === 'string') {
+    state.conclusion = body.conclusion;
+    // Like GitHub, a conclusion completes the check run.
+    state.status = 'completed';
+  }
+  if (typeof body.output === 'object' && body.output !== null) {
+    state.output = body.output as NonNullable<FakeCheckRunState['output']>;
+  }
+  return state;
+}
+
+function toApiCheckRun(checkRun: FakeCheckRun) {
+  return {
+    id: checkRun.id,
+    name: checkRun.name,
+    head_sha: checkRun.headSha,
+    status: checkRun.status,
+    conclusion: checkRun.conclusion ?? null,
+    output: checkRun.output ?? null,
+  };
 }
 
 /** Checks an RS256 JWT the way GitHub checks a GitHub App's: signature, issuer and expiry. */
@@ -442,8 +531,8 @@ export type FakeGitHub = ReturnType<typeof createFakeGitHub>;
 
 /**
  * Runs one fake GitHub for the tests of the enclosing file or `describe`. After every test it
- * checks what every seam 1 test must hold: no request the fake does not know, and no pull
- * request review that approves or requests changes (D37).
+ * checks what every seam 1 test must hold: no request the fake does not know, no pull request
+ * review that approves or requests changes (D37) and no `neutral` check run (D59).
  */
 export function useFakeGitHub(baseUrl?: string): FakeGitHub {
   const fake = createFakeGitHub(baseUrl);
@@ -452,6 +541,10 @@ export function useFakeGitHub(baseUrl?: string): FakeGitHub {
     expect(fake.unhandledRequests.map((r) => `${r.method} ${r.url.href}`)).toEqual([]);
     expect(fake.writeRequests().map((r) => r.body)).not.toContainEqual(
       expect.stringMatching(/APPROVE|REQUEST_CHANGES/),
+    );
+    // The status check is never `neutral` (D59).
+    expect(fake.writeRequests().map((r) => r.body)).not.toContainEqual(
+      expect.stringMatching(/"conclusion":\s*"neutral"/),
     );
     fake.reset();
   });

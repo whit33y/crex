@@ -9,6 +9,7 @@ import type {
   RepoRef,
   EffectiveConfig,
   ReviewSettings,
+  StatusCheckResult,
   TokenUsage,
 } from './domain';
 
@@ -34,6 +35,13 @@ export interface VcsProvider {
    * hidden marker, or creates it when there is none.
    */
   upsertSummaryComment(pr: PrRef, body: string): Promise<void>;
+  /**
+   * Starts the status check `crex/review` on a commit as in progress (D49). Returns an opaque
+   * id that `completeStatusCheck` takes, so completion updates the same status check.
+   */
+  startStatusCheck(repo: RepoRef, sha: string): Promise<string>;
+  /** Completes a status check `startStatusCheck` started. */
+  completeStatusCheck(repo: RepoRef, id: string, result: StatusCheckResult): Promise<void>;
 }
 
 /**
