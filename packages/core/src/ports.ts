@@ -80,6 +80,8 @@ export interface FileGroupRequest {
   pullRequest: PullRequest;
   group: FileGroup;
   settings: ReviewSettings;
+  /** Cancels the call once aborted. */
+  signal?: AbortSignal | undefined;
 }
 
 /** What the model answered for one file group. */
@@ -95,6 +97,8 @@ export interface SummaryMergeRequest {
   /** One short summary per file group, in group order. */
   summaries: string[];
   settings: ReviewSettings;
+  /** Cancels the call once aborted. */
+  signal?: AbortSignal | undefined;
 }
 
 export interface MergedSummary {

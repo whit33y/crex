@@ -1,7 +1,5 @@
 import type { CompletedReviewRun, Finding } from '@crex/core';
-import type { Prisma, PrismaClient } from '@crex/db';
-import { GITHUB_CONNECTION } from './review-runs';
-import type { ReceivedDelivery } from './webhooks';
+import type { Prisma } from '@crex/db';
 
 /**
  * The review run history of a completed review run (D50, D60): every finding with where it
@@ -51,19 +49,4 @@ export function llmCallRows(
     outputTokens: call.outputTokens,
     latencyMs: call.latencyMs,
   }));
-}
-
-/** Stores a correctly signed webhook delivery of the `github` connection (D50, D63). */
-export async function recordDelivery(db: PrismaClient, delivery: ReceivedDelivery): Promise<void> {
-  await db.webhookDelivery.create({
-    data: {
-      connectionId: GITHUB_CONNECTION,
-      deliveryId: delivery.deliveryId,
-      event: delivery.event,
-      action: delivery.action ?? null,
-      receivedAt: delivery.receivedAt,
-      outcome: delivery.outcome,
-      reviewRunId: delivery.reviewRunId ?? null,
-    },
-  });
 }

@@ -7,13 +7,13 @@ import {
   type AiLanguageModel,
 } from '@crex/ai';
 import { createDb, pingDb } from '@crex/db';
-import { createGitHubApp } from '@crex/vcs';
+import { connectGitHubApp } from '@crex/vcs';
 import type { Hono } from 'hono';
 import { createApp } from './app';
 import { aiEnvOf, type AllServerEnv, type ServerEnv, type WorkerServerEnv } from './env';
-import { consoleLog, type Log } from './log';
+import { consoleLog, message, type Log } from './log';
 import { REVIEW_RUN_QUEUE, startQueue, type ReviewRunJob } from './queue';
-import { recordDelivery } from './history';
+import { createDeliveryStore } from './deliveries';
 import { startCleanup } from './recovery';
 import { performQueuedReviewRun, queueReviewRun } from './review-runs';
 import { createWebhookRoutes } from './webhooks';
@@ -67,7 +67,7 @@ export async function startServer(env: ServerEnv, options: ServerOptions): Promi
       REVIEW_RUN_QUEUE,
       { localConcurrency: env.CREX_WORKER_CONCURRENCY },
       async ([job]) => {
-        if (job) await performQueuedReviewRun(deps, job.data.reviewRunId);
+        if (job) await performQueuedReviewRun(deps, job.data.reviewRunId, job.signal);
       },
     );
     // Review runs left behind by a dead worker or an earlier shutdown end now (D64, D68).
@@ -84,7 +84,7 @@ export async function startServer(env: ServerEnv, options: ServerOptions): Promi
         : createWebhookRoutes({
             githubSecret: env.CREX_GITHUB_WEBHOOK_SECRET,
             queueReviewRun: (event) => queueReviewRun({ db, boss, log }, event),
-            recordDelivery: (delivery) => recordDelivery(db, delivery),
+            deliveries: createDeliveryStore(db),
             log,
           }),
   });
@@ -92,7 +92,7 @@ export async function startServer(env: ServerEnv, options: ServerOptions): Promi
   let server: ServerType | undefined;
   if (options.listen ?? true) {
     server = serve({ fetch: app.fetch, hostname: env.CREX_HOST, port: env.CREX_PORT }, (info) => {
-      const as = worker ? ` as ${worker.botLogin}` : '';
+      const as = worker ? ` as ${worker.github.botLogin}` : '';
       log(
         `CRex ${options.version} (${env.CREX_ROLE}) listening on http://${info.address}:${info.port}${as}`,
       );
@@ -122,15 +122,14 @@ export async function startServer(env: ServerEnv, options: ServerOptions): Promi
 
 /** Authenticates as the GitHub App, learns its bot login and builds the model. */
 async function prepareWorker(env: WorkerServerEnv | AllServerEnv, options: ServerOptions) {
-  const github = createGitHubApp({
+  const github = await connectGitHubApp({
     appId: env.CREX_GITHUB_APP_ID,
     privateKey: env.CREX_GITHUB_APP_PRIVATE_KEY,
     baseUrl: env.CREX_GITHUB_API_URL,
     throttleAndRetry: options.githubThrottleAndRetry ?? true,
-  });
-  const botLogin = await github.botLogin().catch((error: unknown) => {
+  }).catch((error: unknown) => {
     throw new StartupError(
-      `GitHub rejected the App credentials: ${error instanceof Error ? error.message : String(error)}. Check CREX_GITHUB_APP_ID and CREX_GITHUB_APP_PRIVATE_KEY.`,
+      `GitHub rejected the App credentials: ${message(error)}. Check CREX_GITHUB_APP_ID and CREX_GITHUB_APP_PRIVATE_KEY.`,
     );
   });
 
@@ -140,5 +139,5 @@ async function prepareWorker(env: WorkerServerEnv | AllServerEnv, options: Serve
     structuredOutput: structuredOutputModeFromEnv(ai),
     contextWindow: contextWindowFromEnv(ai, languageModel.modelId),
   });
-  return { github, botLogin, model };
+  return { github, model };
 }

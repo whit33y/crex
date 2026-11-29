@@ -16,8 +16,8 @@ import { throttling, type ThrottlingOptions } from '@octokit/plugin-throttling';
 import { RequestError } from '@octokit/request-error';
 import type { EndpointOptions, RequestInterface, RequestParameters, Route } from '@octokit/types';
 
-export const CrexOctokit = Octokit.plugin(restEndpointMethods, paginateRest, throttling, retry);
-export type CrexOctokit = InstanceType<typeof CrexOctokit>;
+const CrexOctokit = Octokit.plugin(restEndpointMethods, paginateRest, throttling, retry);
+type CrexOctokit = InstanceType<typeof CrexOctokit>;
 type CommentId = NonNullable<
   Parameters<CrexOctokit['rest']['issues']['updateComment']>[0]
 >['comment_id'];
@@ -318,7 +318,7 @@ export async function call<T>(request: () => Promise<T>): Promise<T> {
   }
 }
 
-export function toGitHubError(error: unknown): unknown {
+function toGitHubError(error: unknown): unknown {
   if (!(error instanceof RequestError)) return error;
   const { method, url } = error.request;
   const detail =

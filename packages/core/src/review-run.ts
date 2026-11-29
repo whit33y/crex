@@ -19,6 +19,8 @@ export interface ReviewRunDeps {
 
 export interface ReviewRunInput {
   pr: PrRef;
+  /** Stops the review run between steps and cancels model calls once aborted. */
+  signal?: AbortSignal;
 }
 
 export interface CompletedReviewRun {
@@ -74,8 +76,10 @@ export async function performReviewRun(
   deps: ReviewRunDeps,
   input: ReviewRunInput,
 ): Promise<ReviewRunOutcome> {
+  const { signal } = input;
   const pullRequest = await deps.vcs.getPullRequest(input.pr);
   const config = await deps.config.load(pullRequest);
+  signal?.throwIfAborted();
 
   const skipReason = reasonToSkip(pullRequest, config.triggers);
   if (skipReason) return { status: 'skipped', pullRequest, reason: skipReason };
@@ -93,6 +97,7 @@ export async function performReviewRun(
     role: ModelCallRole,
     call: () => Promise<T>,
   ): Promise<T> => {
+    signal?.throwIfAborted();
     const started = performance.now();
     const result = await call();
     modelCalls.push({
@@ -106,16 +111,17 @@ export async function performReviewRun(
 
   for (const group of context.groups) {
     const result = await timed('review', () =>
-      deps.model.reviewFileGroup({ pullRequest, group, settings: config.settings }),
+      deps.model.reviewFileGroup({ pullRequest, group, settings: config.settings, signal }),
     );
     findings.push(...result.findings);
     summaries.push(result.summary);
   }
 
+  signal?.throwIfAborted();
   let summary = summaries[0] ?? '';
   if (summaries.length > 1) {
     const merged = await timed('summary', () =>
-      deps.model.mergeSummaries({ pullRequest, summaries, settings: config.settings }),
+      deps.model.mergeSummaries({ pullRequest, summaries, settings: config.settings, signal }),
     );
     summary = merged.summary;
   }

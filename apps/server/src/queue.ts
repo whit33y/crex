@@ -1,3 +1,4 @@
+import type { ReviewTrigger } from '@crex/vcs';
 import { PgBoss } from 'pg-boss';
 import type { Log } from './log';
 
@@ -32,7 +33,7 @@ export function reviewRunKey(key: {
   repositoryId: string;
   number: number;
   headSha: string;
-  trigger: string;
+  trigger: ReviewTrigger;
 }): string {
   return `${key.repositoryId}#${key.number}@${key.headSha}:${key.trigger}`;
 }

@@ -1,5 +1,5 @@
 import { replyingModel, type FullFakePullRequest } from '@crex/testing';
-import { PgBoss } from 'pg-boss';
+import type { PgBoss } from 'pg-boss';
 import { describe, expect, it } from 'vitest';
 import { REVIEW_RUN_QUEUE } from './queue';
 import { BOT_LOGIN, useServer } from './testing/harness';
@@ -68,17 +68,6 @@ async function untilRunning() {
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw new Error('No review run started.');
-}
-
-/** Runs `fn` with a pg-boss of the test's own on the server's database. */
-async function withBoss<T>(fn: (boss: PgBoss) => Promise<T>): Promise<T> {
-  const boss = new PgBoss({ connectionString: server.databaseUrl(), supervise: false });
-  await boss.start();
-  try {
-    return await fn(boss);
-  } finally {
-    await boss.stop({ graceful: false });
-  }
 }
 
 /** Waits until a worker has finished a pg-boss job. */
@@ -170,7 +159,7 @@ describe('Redeliver of a finished delivery', () => {
 
 describe('startup', () => {
   it('updates the options of a review-run queue that already exists', async () => {
-    await withBoss(async (boss) => {
+    await server.withBoss(async (boss) => {
       await boss.deleteQueue(REVIEW_RUN_QUEUE);
       await boss.createQueue(REVIEW_RUN_QUEUE, {
         policy: 'exclusive',
@@ -181,7 +170,7 @@ describe('startup', () => {
 
     await server.start({ model: replyingModel(REPLY) });
 
-    const queue = await withBoss((boss) => boss.getQueue(REVIEW_RUN_QUEUE));
+    const queue = await server.withBoss((boss) => boss.getQueue(REVIEW_RUN_QUEUE));
     expect(queue).toMatchObject({
       policy: 'exclusive',
       retryLimit: 0,
@@ -191,7 +180,7 @@ describe('startup', () => {
   });
 
   it('refuses a review-run queue with another policy', async () => {
-    await withBoss(async (boss) => {
+    await server.withBoss(async (boss) => {
       await boss.deleteQueue(REVIEW_RUN_QUEUE);
       await boss.createQueue(REVIEW_RUN_QUEUE, { policy: 'standard' });
     });
@@ -200,7 +189,7 @@ describe('startup', () => {
         /policy "standard" instead of "exclusive"/,
       );
     } finally {
-      await withBoss((boss) => boss.deleteQueue(REVIEW_RUN_QUEUE));
+      await server.withBoss((boss) => boss.deleteQueue(REVIEW_RUN_QUEUE));
     }
   });
 });
@@ -215,7 +204,7 @@ describe('a job delivered a second time', () => {
     const callsBefore = model.doGenerateCalls.length;
 
     // pg-boss delivers at least once: the same job data can reach a worker again.
-    await withBoss(async (boss) => {
+    await server.withBoss(async (boss) => {
       const jobId = await boss.send(REVIEW_RUN_QUEUE, { reviewRunId: run!.id });
       await untilJobDone(boss, jobId!);
     });

@@ -1,5 +1,6 @@
 import { groupAwareModel, pullRequestPayload, replyingModel, type FakeFile } from '@crex/testing';
 import { describe, expect, it } from 'vitest';
+import { REVIEW_RUN_QUEUE } from './queue';
 import { INSTALLATION_ID, useServer } from './testing/harness';
 
 /**
@@ -230,6 +231,28 @@ describe('webhook deliveries', () => {
     await server.settled();
 
     expect(await server.db().webhookDelivery.count({ where: { deliveryId: 'same' } })).toBe(2);
+  });
+
+  it('is stored before its job is queued, and a job that cannot be queued leaves no review run', async () => {
+    await server.start({ model: quietModel() });
+    // Without the queue, queueing the job fails.
+    await server.withBoss((boss) => boss.deleteQueue(REVIEW_RUN_QUEUE));
+
+    const res = await server.deliverPullRequest('opened', smallPullRequest(), {
+      deliveryId: 'delivery-3',
+    });
+
+    expect(res.status).toBe(500);
+    expect(await server.db().webhookDelivery.findMany()).toEqual([
+      expect.objectContaining({
+        deliveryId: 'delivery-3',
+        event: 'pull_request',
+        action: 'opened',
+        outcome: null,
+        reviewRunId: null,
+      }),
+    ]);
+    expect(await server.db().reviewRun.count()).toBe(0);
   });
 
   it('leaves no row for a delivery with a bad signature', async () => {

@@ -11,7 +11,7 @@ export {
   type GitHubProviderOptions,
   type TokenSource,
 } from './github';
-export { createGitHubApp, type GitHubApp, type GitHubAppOptions } from './github-app';
+export { connectGitHubApp, type GitHubApp, type GitHubAppOptions } from './github-app';
 export {
   parseGitHubWebhook,
   REVIEW_TRIGGERS,

@@ -10,6 +10,7 @@ import {
   type FullFakePullRequest,
   type WebhookDeliveryOptions,
 } from '@crex/testing';
+import { PgBoss } from 'pg-boss';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { parseServerEnv } from '../env';
 import { startServer, type RunningServer } from '../server';
@@ -108,6 +109,17 @@ export function useServer() {
     db: database,
     /** The connection string of the test file's database (for a test-side pg-boss). */
     databaseUrl: () => databaseUrl(),
+    /** Runs `fn` with a pg-boss of the test's own on the server's database. */
+    async withBoss<T>(fn: (boss: PgBoss) => Promise<T>): Promise<T> {
+      const boss = new PgBoss({ connectionString: databaseUrl(), supervise: false });
+      await boss.start();
+      try {
+        return await fn(boss);
+      } finally {
+        await boss.stop({ graceful: false });
+      }
+    },
+
     /** Lines the server logged during the current test. */
     logs,
     settled,

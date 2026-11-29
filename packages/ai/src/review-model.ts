@@ -4,7 +4,12 @@ import { generateText } from 'ai';
 import { z } from 'zod';
 import type { AiLanguageModel } from './env';
 import { catalogContextWindow } from './model-catalog';
-import { generateStructured, toTokenUsage, type StructuredOutputMode } from './structured-output';
+import {
+  abortable,
+  generateStructured,
+  toTokenUsage,
+  type StructuredOutputMode,
+} from './structured-output';
 
 /** What the model must return for one file group. */
 export const fileGroupResultSchema = z.object({
@@ -51,12 +56,18 @@ export function createReviewModel(
         name: 'file_group_result',
         system,
         prompt,
+        abortSignal: request.signal,
       });
       return { summary: output.summary, findings: output.findings, usage };
     },
     async mergeSummaries(request) {
       const { system, prompt } = composeSummaryMergePrompt(request);
-      const result = await generateText({ model, system, prompt });
+      const result = await generateText({
+        model,
+        system,
+        prompt,
+        ...abortable(request.signal),
+      });
       return { summary: result.text.trim(), usage: toTokenUsage(result.totalUsage) };
     },
   };

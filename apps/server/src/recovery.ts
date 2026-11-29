@@ -1,11 +1,15 @@
 import type { PrismaClient } from '@crex/db';
 import type { GitHubApp } from '@crex/vcs';
 import type { PgBoss } from 'pg-boss';
-import type { Log } from './log';
+import { installationOf, repoRefOf } from './github-connection';
+import { message, type Log } from './log';
 import { REVIEW_RUN_QUEUE } from './queue';
-
-/** The error of a review run whose worker died, hung past shutdown or lost its job (D64, D68). */
-export const WORKER_STOPPED = 'worker stopped';
+import {
+  endUnfinishedReviewRun,
+  failedCheck,
+  UNFINISHED,
+  WORKER_STOPPED,
+} from './review-run-status';
 
 /** A minute between cleanup passes (D64). */
 const CLEANUP_INTERVAL_MS = 60_000;
@@ -14,7 +18,6 @@ export interface CleanupDeps {
   db: PrismaClient;
   boss: PgBoss;
   github: GitHubApp;
-  botLogin: string;
   log: Log;
 }
 
@@ -27,7 +30,7 @@ export interface CleanupDeps {
 export async function cleanUpStoppedReviewRuns(deps: CleanupDeps): Promise<void> {
   const { db, boss, log } = deps;
   const candidates = await db.reviewRun.findMany({
-    where: { status: { in: ['queued', 'running'] }, jobId: { not: null } },
+    where: { status: UNFINISHED, jobId: { not: null } },
     include: { pullRequest: { include: { repository: true } } },
   });
   for (const run of candidates) {
@@ -35,26 +38,25 @@ export async function cleanUpStoppedReviewRuns(deps: CleanupDeps): Promise<void>
     if (job?.state !== 'failed') continue;
 
     const { repository } = run.pullRequest;
-    if (run.statusCheckId !== null && repository.installationId !== null) {
-      const [owner = '', name = ''] = repository.fullName.split('/');
-      try {
-        await deps.github
-          .installation(Number(repository.installationId), { login: deps.botLogin })
-          .completeStatusCheck({ owner, name }, run.statusCheckId, {
-            conclusion: 'failure',
-            title: 'Review run failed',
-            text: WORKER_STOPPED,
-          });
-      } catch (error) {
-        log(`Review run ${run.id}: could not complete the status check: ${message(error)}`);
-      }
-    }
     // Only a run that is still unfinished: a worker may have ended it in the meantime.
-    const ended = await db.reviewRun.updateMany({
-      where: { id: run.id, status: { in: ['queued', 'running'] } },
-      data: { status: 'failed', error: WORKER_STOPPED, finishedAt: new Date() },
+    const ended = await endUnfinishedReviewRun(db, run.id, async (tx, { statusCheckId }) => {
+      if (statusCheckId !== null) {
+        try {
+          await installationOf(deps.github, repository).completeStatusCheck(
+            repoRefOf(repository),
+            statusCheckId,
+            failedCheck(WORKER_STOPPED),
+          );
+        } catch (error) {
+          log(`Review run ${run.id}: could not complete the status check: ${message(error)}`);
+        }
+      }
+      await tx.reviewRun.update({
+        where: { id: run.id },
+        data: { status: 'failed', error: WORKER_STOPPED, finishedAt: new Date() },
+      });
     });
-    if (ended.count > 0) log(`Review run ${run.id} failed: ${WORKER_STOPPED}.`);
+    if (ended) log(`Review run ${run.id} failed: ${WORKER_STOPPED}.`);
   }
 }
 
@@ -82,8 +84,4 @@ export async function startCleanup(
     clearInterval(timer);
     await pass;
   };
-}
-
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

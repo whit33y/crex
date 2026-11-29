@@ -185,7 +185,9 @@ model WebhookDelivery {
   event        String
   action       String?
   receivedAt   DateTime               @default(now())
-  outcome      WebhookDeliveryOutcome
+  /// Set once the delivery is handled. The delivery is stored before its job is queued (D51),
+  /// so null means queueing failed and the delivery was answered `500`.
+  outcome      WebhookDeliveryOutcome?
   /// The review run the delivery queued, if any.
   reviewRunId  String?
   reviewRun    ReviewRun?             @relation(fields: [reviewRunId], references: [id], onDelete: SetNull)
