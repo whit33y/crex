@@ -113,6 +113,8 @@ Specyfikacja MVP i architektura: [03-specyfikacja-mvp.md](03-specyfikacja-mvp.md
 | D66 | PAT w trybie serwera | M2 obsługuje tylko GitHub App. Check run może utworzyć tylko App, więc PAT w trybie serwera wchodzi najwcześniej w M4, ze status check jako commit status (z M3, potrzebny dla Gitei i Forgejo). |
 | D67 | Specyfikacja po rundzie | Wiersz M2 w sekcji 16 spec odsyła do D46–D68, a sekcje 5.1, 6.1, 8, 9, 12 i 13 dostają zmiany z tej rundy. |
 | D68 | Zatrzymanie serwera | `stop()` pg-boss z domyślnym czasem 30 s. Przebieg, który nie skończy się w tym czasie, dostaje `failed` ("worker stopped") i status check `failure`, jak w D64; ponowienie przez Redeliver (D63). `compose.yaml` dostaje `stop_grace_period: 40s`, żeby Docker nie zabił procesu przed pg-boss. Bez czekania do limitu przebiegu, bo każde wdrożenie wisiałoby do 15 minut. |
+| D69 | CLI w GitHub Actions a komentarz App (uzupełnia D57) | CLI w trybie lokalnym (`--repo --pr`) uruchomione w GitHub Actions: gdy `GET /user` się nie uda, a `GITHUB_ACTIONS=true`, CLI przyjmuje login `github-actions[bot]`. Dzięki temu ręczny workflow nie edytuje summary comment App, tylko pisze własny. |
+| D70 | Dodatki serwera M2 | Trzy dodatki z budowy M2 zostają: LISTEN/NOTIFY w pg-boss (`notify` w kolejce, `useListenNotify` w kliencie), żeby worker odbierał zadanie od razu, a polling został jako zapas; start odmawia, gdy kolejka `review-run` ma inną politykę niż `exclusive`, bo pg-boss nie zmienia polityki istniejącej kolejki; poprawnie podpisana dostawa z nieczytelnym ciałem dostaje `400` i linię logu, bez wiersza w bazie. |
 
 ## Konfiguracja (D10)
 

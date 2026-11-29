@@ -532,7 +532,7 @@ Odsetek opublikowanych komentarzy, które nie zostały odrzucone (wątek z werdy
 |---|---|---|
 | M0 | Monorepo, lint, testy, CI projektu, Prisma, docker compose | Szkielet, który się buduje |
 | M1 | `core` + `crex review` (CLI) na GitHubie; kontekst poziom 1; `packages/ai` na Vercel AI SDK ze wszystkimi dostawcami z 2.1 (testowani w M1 przede wszystkim: Anthropic i Ollama przez API zgodne z OpenAI); podsumowanie + komentarze w liniach. Szczegóły: D33–D44 | **Pierwsze użyteczne review w CI** |
-| M2 | Serwer: webhooki, kolejka, baza, historia przebiegów; GitHub App. Szczegóły: D46–D68 | Review automatycznie po otwarciu PR |
+| M2 | Serwer: webhooki, kolejka, baza, historia przebiegów; GitHub App. Szczegóły: D46–D70 | Review automatycznie po otwarciu PR |
 | M3 | Adapter Gitea + Forgejo | Dogfooding u autora |
 | M4 | Warstwy konfiguracji + UI: połączenia, repozytoria, edytor konfiguracji, przebiegi | Konfiguracja bez edycji plików |
 | M5 | Weryfikacja, filtry `minSeverity` / `minConfidence` i limit komentarzy, sugestie zmian, wykrywanie technologii + prompt packi, review przyrostowe z deduplikacją (wtedy `synchronize` w przykładowym workflow), gate, cennik, koszt i limity (D33, D43) | Jakość i kontrola kosztów |
