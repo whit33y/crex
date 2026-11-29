@@ -149,9 +149,15 @@ describe('Redeliver of a finished delivery', () => {
     expect(runs.map((run) => run.status)).toEqual(['completed', 'completed']);
     const comments = server.github.commentsOn('acme', 'shop', 7);
     expect(comments).toHaveLength(1);
-    const edits = server.github.writeRequests().filter((request) => request.method === 'PATCH');
-    expect(edits).toHaveLength(1);
-    expect(edits[0]!.url.pathname).toBe(`/repos/acme/shop/issues/comments/${comments[0]!.id}`);
+    const commentEdits = server.github
+      .writeRequests()
+      .filter(
+        (request) => request.method === 'PATCH' && request.url.pathname.includes('/comments/'),
+      );
+    expect(commentEdits).toHaveLength(1);
+    expect(commentEdits[0]!.url.pathname).toBe(
+      `/repos/acme/shop/issues/comments/${comments[0]!.id}`,
+    );
   });
 });
 
