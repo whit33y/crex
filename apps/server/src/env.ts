@@ -109,6 +109,9 @@ const roleSchemas = {
   all: z.object({ ...commonShape, ...apiShape, ...workerShape, CREX_ROLE: z.literal('all') }),
 };
 
+/** Every variable the server reads, in any role. `.env.example` must list each one. */
+export const SERVER_ENV_VARIABLES: readonly string[] = Object.keys(roleSchemas.all.shape);
+
 export type ApiServerEnv = z.infer<(typeof roleSchemas)['api']>;
 export type WorkerServerEnv = z.infer<(typeof roleSchemas)['worker']>;
 export type AllServerEnv = z.infer<(typeof roleSchemas)['all']>;

@@ -1,18 +1,27 @@
-# CRex reviews its own pull requests (dogfooding, D44, D45). The CLI is built from the pull
-# request's own source, so a pull request that changes CRex is reviewed by that version of CRex.
+# CRex reviews its own pull requests through the CRex GitHub App on the server (D57,
+# docs/05-github-app.md). This workflow is only a manual fallback: run it from the Actions tab with
+# a pull request number, and it runs the CLI in local mode (`crex review --repo --pr`).
+#
+# Do not add `pull_request` (or any other automatic trigger) back. CRex finds its summary comment
+# by the marker and the comment's author; the App and this workflow write as different accounts, so
+# with both running every pull request would get two summary comments.
+#
+# The CLI is built from the branch picked in "Use workflow from". Pick the pull request's branch to
+# review it with that version of CRex.
 #
 # Needs the repository secret CREX_AI_API_KEY, added by the maintainer in Settings > Secrets and
 # variables > Actions. The repository variables CREX_AI_PROVIDER and CREX_AI_MODEL pick the
 # provider and model (default: Anthropic, claude-sonnet-5-5); while testing, the repository uses
-# the Gemini free tier (google, gemini-2.5-flash). Pull requests from forks get no secrets; CRex
-# skips them and the job stays green.
+# the Gemini free tier (google, gemini-2.5-flash).
 name: CRex review
 
 on:
-  pull_request:
-    # No `synchronize` until incremental review exists (D43): every push would add duplicate
-    # inline comments.
-    types: [opened, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
 
 permissions:
   contents: read
@@ -30,9 +39,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @crex/cli build
-      - run: node apps/cli/dist/crex.js review
+      - run: node apps/cli/dist/crex.js review --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER"
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr }}
+          CREX_VCS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CREX_AI_PROVIDER: ${{ vars.CREX_AI_PROVIDER || 'anthropic' }}
           CREX_AI_MODEL: ${{ vars.CREX_AI_MODEL || 'claude-sonnet-5-5' }}
           CREX_AI_API_KEY: ${{ secrets.CREX_AI_API_KEY }}
