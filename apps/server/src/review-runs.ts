@@ -5,19 +5,28 @@ import type { PrismaClient } from '@crex/db';
 import type { GitHubApp, PullRequestEvent } from '@crex/vcs';
 import type { PgBoss } from 'pg-boss';
 import type { Log } from './log';
-import { REVIEW_RUN_QUEUE, type ReviewRunJob } from './queue';
+import { REVIEW_RUN_QUEUE, reviewRunKey, type ReviewRunJob } from './queue';
 
 /** The one VCS connection of M2, defined by the environment (D58). */
 export const GITHUB_CONNECTION = 'github';
 
 /**
+ * What became of a pull request event: a new review run in `queued`, or nothing because a
+ * review run for the same pull request, head commit and trigger is already queued or running.
+ * #14 stores it as the outcome of the webhook delivery.
+ */
+export type QueueReviewRunResult =
+  { outcome: 'queued'; reviewRunId: string } | { outcome: 'already_queued' };
+
+/**
  * Records the repository (on first sight) and the pull request of a webhook, creates a review
- * run in `queued` and queues the job that performs it.
+ * run in `queued` and queues the job that performs it. The row exists before the job, so a
+ * worker always finds it; when the key is taken the row is removed again and no job exists.
  */
 export async function queueReviewRun(
   deps: { db: PrismaClient; boss: PgBoss; log: Log },
   event: PullRequestEvent,
-): Promise<string> {
+): Promise<QueueReviewRunResult> {
   const { db, boss, log } = deps;
   const installationId = BigInt(event.installationId);
   const repository = await db.repository.upsert({
@@ -49,9 +58,16 @@ export async function queueReviewRun(
     },
   });
   const job: ReviewRunJob = { reviewRunId: run.id };
+  const singletonKey = reviewRunKey({
+    repositoryId: repository.id,
+    number: event.pr.number,
+    headSha: event.headSha,
+    trigger: event.trigger,
+  });
+  const what = `${event.repository.fullName}#${event.pr.number} (${event.trigger}, ${event.headSha})`;
+  let jobId: string | null;
   try {
-    const jobId = await boss.send(REVIEW_RUN_QUEUE, job);
-    await db.reviewRun.update({ where: { id: run.id }, data: { jobId } });
+    jobId = await boss.send(REVIEW_RUN_QUEUE, job, { singletonKey });
   } catch (error) {
     await db.reviewRun.update({
       where: { id: run.id },
@@ -59,10 +75,14 @@ export async function queueReviewRun(
     });
     throw error;
   }
-  log(
-    `Queued review run ${run.id} for ${event.repository.fullName}#${event.pr.number} (${event.trigger}).`,
-  );
-  return run.id;
+  if (jobId === null) {
+    await db.reviewRun.delete({ where: { id: run.id } });
+    log(`A review run for ${what} is already queued or running.`);
+    return { outcome: 'already_queued' };
+  }
+  await db.reviewRun.update({ where: { id: run.id }, data: { jobId } });
+  log(`Queued review run ${run.id} for ${what}.`);
+  return { outcome: 'queued', reviewRunId: run.id };
 }
 
 export interface ReviewRunWorkerDeps {

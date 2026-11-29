@@ -6,19 +6,21 @@ import {
 } from '@crex/vcs';
 import { Hono } from 'hono';
 import type { Log } from './log';
+import type { QueueReviewRunResult } from './review-runs';
 
 export interface WebhookDeps {
   /** `CREX_GITHUB_WEBHOOK_SECRET`. */
   githubSecret: string;
   /** Records and queues a review run for a pull request event. */
-  queueReviewRun: (event: PullRequestEvent) => Promise<unknown>;
+  queueReviewRun: (event: PullRequestEvent) => Promise<QueueReviewRunResult>;
   log: Log;
 }
 
 /**
  * Webhook endpoints, mounted at `/webhooks`. M2 has one connection, `github`, defined by the
  * environment, so its URL is `/webhooks/github` (D58). Every answer comes before any review
- * work: `202` once the job is queued or the event is ignored, `401` for a bad signature.
+ * work: `202` once the job is queued, already queued or the event is ignored, `401` for a bad
+ * signature.
  */
 export function createWebhookRoutes(deps: WebhookDeps): Hono {
   return new Hono().post('/github', async (c) => {
@@ -48,7 +50,12 @@ export function createWebhookRoutes(deps: WebhookDeps): Hono {
       deps.log(`Ignored webhook delivery ${deliveryId} (${what}).`);
       return c.json({ status: 'ignored' }, 202);
     }
-    await deps.queueReviewRun(webhook);
+    const queued = await deps.queueReviewRun(webhook);
+    if (queued.outcome === 'already_queued') {
+      // Not an error: GitHub sent the same event twice, or a Redeliver came while it runs (D63).
+      deps.log(`Webhook delivery ${deliveryId}: a review run for it is already queued.`);
+      return c.json({ status: 'already_queued' }, 202);
+    }
     return c.json({ status: 'queued' }, 202);
   });
 }
