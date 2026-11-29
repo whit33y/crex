@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub } from './testing/fake-github';
+import { useFakeGitHub } from '@crex/testing';
 import { failingModel, promptsSeenBy, replyingModel } from './testing/mock-model';
 
 /**

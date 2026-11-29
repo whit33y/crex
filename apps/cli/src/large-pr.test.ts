@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub, type FakeFile } from './testing/fake-github';
+import { useFakeGitHub, type FakeFile } from '@crex/testing';
 import { fileGroupPrompts, groupAwareModel, summaryMergePrompts } from './testing/mock-model';
 
 /**

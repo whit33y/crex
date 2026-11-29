@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub, type FakeGitHub } from './testing/fake-github';
+import { useFakeGitHub, type FakeGitHub } from '@crex/testing';
 import { replyingModel } from './testing/mock-model';
 
 /**
