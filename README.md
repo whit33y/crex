@@ -1,6 +1,6 @@
 # CRex
 
-Self-hosted, open-source AI code review for any Git provider and any LLM.
+Self-hosted, open-source AI code review for any Git provider and any LLM you choose.
 
 > **Status: pre-alpha (milestone M1).** `crex review` reviews one GitHub pull request in GitHub Actions or from your machine.
 > The plan lives in [`docs/03-specyfikacja-mvp.md`](docs/03-specyfikacja-mvp.md) (working docs are in Polish for now).
