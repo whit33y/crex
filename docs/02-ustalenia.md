@@ -80,6 +80,12 @@ Specyfikacja MVP i architektura: [03-specyfikacja-mvp.md](03-specyfikacja-mvp.md
 | D43 | Wyzwalacze w przykładowym workflow | W M1 tylko `opened`, `reopened` i `ready_for_review`. `synchronize` wraca w M5 razem z review przyrostowym i deduplikacją, bo do tego czasu każdy push dokładałby duplikaty komentarzy. |
 | D44 | Testy i dogfooding M1 | Testy automatyczne bez prawdziwych modeli (`MockLanguageModel`, msw), CI projektu nie potrzebuje klucza AI. Dogfooding na `whit33y/crex`: `.github/workflows/crex-review.yml` buduje CLI ze źródeł, klucz Anthropic w sekrecie repo (dodaje go autor). Ollama sprawdzana ręcznie przez `--dry-run`, scenariusz w `docs/`. Znane ograniczenie: PR zmieniający CRex jest sprawdzany kodem CRex z tego samego PR. |
 
+### Runda 7 (2026-11-29) – dogfooding bez kosztów
+
+| # | Temat | Decyzja |
+|---|---|---|
+| D45 | Dostawca w dogfoodingu (zmienia D44) | Workflow `crex-review.yml` bierze dostawcę ze zmiennej repo `CREX_AI_PROVIDER`, domyślnie `anthropic`. Na czas testów repo używa darmowego planu Gemini: `CREX_AI_PROVIDER=google`, `CREX_AI_MODEL=gemini-2.5-flash`, darmowy klucz z Google AI Studio w sekrecie `CREX_AI_API_KEY`. Powrót do Anthropic to usunięcie obu zmiennych i podmiana sekretu, bez zmiany w workflow. GitHub Models odpada, bo wymaga uprawnienia `models: read` ponad te z D36. Na darmowym planie Google może używać promptów do ulepszania modeli; repo jest publiczne, więc to akceptowalne. |
+
 ## Konfiguracja (D10)
 
 Rozdzielenie **sekretów** od **ustawień**.

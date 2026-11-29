@@ -1,10 +1,11 @@
-# CRex reviews its own pull requests (dogfooding, D44). The CLI is built from the pull request's
-# own source, so a pull request that changes CRex is reviewed by that version of CRex.
+# CRex reviews its own pull requests (dogfooding, D44, D45). The CLI is built from the pull
+# request's own source, so a pull request that changes CRex is reviewed by that version of CRex.
 #
-# Needs the repository secret CREX_AI_API_KEY (an Anthropic API key), added by the maintainer in
-# Settings > Secrets and variables > Actions. The model can be changed with the repository
-# variable CREX_AI_MODEL. Pull requests from forks get no secrets; CRex skips them and the job
-# stays green.
+# Needs the repository secret CREX_AI_API_KEY, added by the maintainer in Settings > Secrets and
+# variables > Actions. The repository variables CREX_AI_PROVIDER and CREX_AI_MODEL pick the
+# provider and model (default: Anthropic, claude-sonnet-5-5); while testing, the repository uses
+# the Gemini free tier (google, gemini-2.5-flash). Pull requests from forks get no secrets; CRex
+# skips them and the job stays green.
 name: CRex review
 
 on:
@@ -32,6 +33,6 @@ jobs:
       - run: node apps/cli/dist/crex.js review
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CREX_AI_PROVIDER: anthropic
+          CREX_AI_PROVIDER: ${{ vars.CREX_AI_PROVIDER || 'anthropic' }}
           CREX_AI_MODEL: ${{ vars.CREX_AI_MODEL || 'claude-sonnet-5-5' }}
           CREX_AI_API_KEY: ${{ secrets.CREX_AI_API_KEY }}

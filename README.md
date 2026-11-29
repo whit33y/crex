@@ -9,7 +9,7 @@ Self-hosted, open-source AI code review for any Git provider and any LLM.
 
 `crex review` runs inside a GitHub Actions job with no flags. It reads the repository and the pull request number from the event payload, authenticates with the job's `GITHUB_TOKEN` and calls the API at `GITHUB_API_URL`, so GitHub Enterprise Server works without extra settings. It posts one summary comment and one pull request review with inline comments; a later run edits the summary comment instead of adding a new one. CRex never approves a pull request or requests changes.
 
-CRex reviews its own pull requests with [`.github/workflows/crex-review.yml`](.github/workflows/crex-review.yml). That workflow needs the repository secret **`CREX_AI_API_KEY`** (an Anthropic API key), which the maintainer adds under Settings → Secrets and variables → Actions. The repository variable `CREX_AI_MODEL` changes the model.
+CRex reviews its own pull requests with [`.github/workflows/crex-review.yml`](.github/workflows/crex-review.yml). That workflow needs the repository secret **`CREX_AI_API_KEY`**, which the maintainer adds under Settings → Secrets and variables → Actions. The repository variables `CREX_AI_PROVIDER` and `CREX_AI_MODEL` pick the provider and the model; without them the workflow uses Anthropic and `claude-sonnet-5-5`. While CRex is being tested, its repository runs on the Gemini free tier (`google`, `gemini-2.5-flash`).
 
 ### Add CRex to another repository
 
