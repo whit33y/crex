@@ -1,19 +1,16 @@
 import { readFileSync } from 'node:fs';
 import type { PrRef } from '@crex/core';
 import type { Env } from './cli';
-import { githubApiUrl, vcsToken, type GitHubReviewTarget } from './github-target';
-
-/** The user behind the Actions GITHUB_TOKEN; its comments carry this login. */
-export const GITHUB_ACTIONS_BOT = 'github-actions[bot]';
+import {
+  GITHUB_ACTIONS_BOT,
+  githubApiUrl,
+  vcsToken,
+  type GitHubReviewTarget,
+} from './github-target';
 
 /** The Actions environment or event payload is not one `crex review` can work with. */
 export class ActionsEnvironmentError extends Error {
   override readonly name = 'ActionsEnvironmentError';
-}
-
-/** The runner sets `GITHUB_ACTIONS=true` in every job. */
-export function isGitHubActions(env: Env): boolean {
-  return env.GITHUB_ACTIONS === 'true';
 }
 
 /** A GitHub Actions job either reviews one pull request or is skipped with a reason. */

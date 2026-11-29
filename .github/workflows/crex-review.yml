@@ -4,7 +4,8 @@
 #
 # Do not add `pull_request` (or any other automatic trigger) back. CRex finds its summary comment
 # by the marker and the comment's author; the App and this workflow write as different accounts, so
-# with both running every pull request would get two summary comments.
+# with both running every pull request would get two summary comments. A manual run writes its own
+# summary comment as github-actions[bot] and never edits the App's (D69).
 #
 # The CLI is built from the branch picked in "Use workflow from". Pick the pull request's branch to
 # review it with that version of CRex.

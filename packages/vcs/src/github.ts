@@ -37,6 +37,12 @@ export interface GitHubProviderOptions {
    */
   login?: string;
   /**
+   * Login to take when `GET /user` is not allowed, such as `github-actions[bot]` for a token
+   * that may be the Actions `GITHUB_TOKEN` (D69). Without it the adapter takes the newest
+   * summary comment by a bot account.
+   */
+  fallbackLogin?: string | undefined;
+  /**
    * Request throttling and retries on rate limits and server errors. On by default; tests turn
    * it off because it spaces writes seconds apart and retries with backoff.
    */
@@ -72,9 +78,14 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
     auth: typeof token === 'string' ? { auth: token } : { authStrategy: tokenSourceAuth(token) },
   });
   let identity: Promise<string | null> | undefined;
-  /** Login behind the token, or `null` when the token cannot read it (an installation token). */
+  /**
+   * Login behind the token, or `null` when the token cannot read it (an installation token)
+   * and there is no fallback login.
+   */
   const authenticatedLogin = () =>
-    (identity ??= options.login ? Promise.resolve(options.login) : whoAmI(octokit));
+    (identity ??= options.login
+      ? Promise.resolve(options.login)
+      : whoAmI(octokit).then((login) => login ?? options.fallbackLogin ?? null));
 
   /** The id of the summary comment an earlier review run left under this identity, if any. */
   const findOwnSummaryComment = async (pr: PrRef) => {

@@ -17,8 +17,8 @@ import {
 import { createGitHubProvider } from '@crex/vcs';
 import { UsageError, type Command } from './args';
 import type { CliIo } from './cli';
-import { isGitHubActions, readActionsRun, type ActionsRun } from './github-actions';
-import { localReviewTarget } from './github-target';
+import { readActionsRun, type ActionsRun } from './github-actions';
+import { isGitHubActions, localReviewTarget } from './github-target';
 
 type ReviewCommand = Extract<Command, { name: 'review' }>;
 

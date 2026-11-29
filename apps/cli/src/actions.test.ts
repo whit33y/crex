@@ -212,6 +212,32 @@ describe('crex review in GitHub Actions', () => {
   });
 });
 
+describe('crex review --repo --pr in GitHub Actions (the manual workflow, D69)', () => {
+  const github = useFakeGitHub();
+
+  it('writes its own summary comment and leaves the GitHub App one alone', async () => {
+    addPullRequest(github);
+    // The workflow passes GITHUB_TOKEN as CREX_VCS_TOKEN: `GET /user` answers 403.
+    github.setAuthenticatedUser(null);
+    const appComment = github.addComment('acme', 'shop', 7, {
+      author: 'crex-app[bot]',
+      body: '<!-- crex:summary -->\nThe App reviewed this.',
+    });
+    const env = { GITHUB_ACTIONS: 'true', CREX_VCS_TOKEN: 'ghs_actions' };
+    const { io, stderr } = captureIo({ env });
+
+    const code = await runCli(['review', '--repo', 'acme/shop', '--pr', '7'], io);
+
+    expect(stderr()).toBe('');
+    expect(code).toBe(0);
+    const comments = github.commentsOn('acme', 'shop', 7);
+    expect(comments).toHaveLength(2);
+    expect(comments[0]).toEqual(appComment);
+    expect(comments[1]).toMatchObject({ author: 'github-actions[bot]' });
+    expect(comments[1]!.body).toContain('Adds a cart total.');
+  });
+});
+
 describe('crex review in GitHub Actions on GitHub Enterprise Server', () => {
   const ghes = useFakeGitHub('https://ghes.example.com/api/v3');
 
