@@ -99,8 +99,96 @@ model ReviewRun {
   createdAt     DateTime         @default(now())
   startedAt     DateTime?
   finishedAt    DateTime?
+  findings      Finding[]
+  llmCalls      LlmCall[]
+  deliveries    WebhookDelivery[]
 
   @@index([pullRequestId])
   @@index([status])
   @@map("review_runs")
+}
+
+/// Where a finding of a completed review run went (D60).
+enum FindingPlacement {
+  inline_comment
+  summary_comment
+  dropped
+}
+
+/// Why a finding is not an inline comment (D60). M5 adds the filter reasons.
+enum FindingReason {
+  outside_hunks
+  not_in_diff
+  ignored
+}
+
+/// One finding the model returned in a completed review run, kept to tune prompts (D50).
+model Finding {
+  id          String           @id @default(uuid())
+  reviewRunId String
+  reviewRun   ReviewRun        @relation(fields: [reviewRunId], references: [id], onDelete: Cascade)
+  file        String
+  startLine   Int
+  endLine     Int
+  severity    String
+  category    String
+  title       String
+  body        String
+  confidence  Float
+  placement   FindingPlacement
+  /// Null for an inline comment.
+  reason      FindingReason?
+  createdAt   DateTime         @default(now())
+
+  @@index([reviewRunId])
+  @@map("findings")
+}
+
+/// The part a model call plays in a review run (spec 5.3).
+enum LlmCallRole {
+  review
+  summary
+}
+
+/// One call to the model in a completed review run: a file group review or the summary merge.
+model LlmCall {
+  id           String      @id @default(uuid())
+  reviewRunId  String
+  reviewRun    ReviewRun   @relation(fields: [reviewRunId], references: [id], onDelete: Cascade)
+  role         LlmCallRole
+  modelName    String
+  inputTokens  Int
+  outputTokens Int
+  /// Wall-clock time from request to answer.
+  latencyMs    Int
+  createdAt    DateTime    @default(now())
+
+  @@index([reviewRunId])
+  @@map("llm_calls")
+}
+
+/// What CRex did with a correctly signed webhook delivery (D47, D50).
+enum WebhookDeliveryOutcome {
+  queued
+  ignored
+}
+
+/// One correctly signed webhook delivery. Deliveries with a bad signature leave only a log line.
+model WebhookDelivery {
+  id           String                 @id @default(uuid())
+  /// Name of the VCS connection that received it. Always `github` in M2 (D58).
+  connectionId String
+  /// The provider's delivery id. Not unique: GitHub's Redeliver sends the same id again (D63).
+  deliveryId   String
+  event        String
+  action       String?
+  receivedAt   DateTime               @default(now())
+  outcome      WebhookDeliveryOutcome
+  /// The review run the delivery queued, if any.
+  reviewRunId  String?
+  reviewRun    ReviewRun?             @relation(fields: [reviewRunId], references: [id], onDelete: SetNull)
+
+  @@index([connectionId, deliveryId])
+  @@index([reviewRunId])
+  @@map("webhook_deliveries")
 }

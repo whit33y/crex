@@ -12,6 +12,7 @@ import {
 import type { PrismaClient } from '@crex/db';
 import type { GitHubApp, PullRequestEvent } from '@crex/vcs';
 import type { PgBoss } from 'pg-boss';
+import { findingRows, llmCallRows } from './history';
 import type { Log } from './log';
 import { REVIEW_RUN_QUEUE, reviewRunKey, type ReviewRunJob } from './queue';
 
@@ -180,12 +181,16 @@ export async function performQueuedReviewRun(
       title: publishedTitle(outcome),
       text: outcome.summary,
     });
-    await finish({
-      status: 'completed',
-      modelName: outcome.model,
-      inputTokens: outcome.usage.inputTokens,
-      outputTokens: outcome.usage.outputTokens,
-    });
+    await db.$transaction([
+      finish({
+        status: 'completed',
+        modelName: outcome.model,
+        inputTokens: outcome.usage.inputTokens,
+        outputTokens: outcome.usage.outputTokens,
+      }),
+      db.finding.createMany({ data: findingRows(run.id, outcome) }),
+      db.llmCall.createMany({ data: llmCallRows(run.id, outcome) }),
+    ]);
     log(`Review run ${run.id} completed on ${repository.fullName}#${number}.`);
   } catch (error) {
     await completeStatusCheck({

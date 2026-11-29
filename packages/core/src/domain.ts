@@ -119,9 +119,14 @@ export const FOCUS_AREAS = [
 export type FocusArea = (typeof FOCUS_AREAS)[number];
 export type FocusWeight = 'off' | 'low' | 'medium' | 'high';
 
+/** Why a finding cannot be published, as the review run history records it (D60). */
+export type DropCause = 'not_in_diff' | 'ignored';
+
 /** A finding that cannot be published, with the reason. */
 export interface DroppedFinding {
   finding: Finding;
+  cause: DropCause;
+  /** The cause in words, for people. */
   reason: string;
 }
 
