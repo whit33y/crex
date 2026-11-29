@@ -42,6 +42,8 @@ services:
       CREX_WORKER_CONCURRENCY: ${CREX_WORKER_CONCURRENCY:-}
     ports:
       - '3000:3000'
+    # pg-boss lets running review runs finish for 30 s on shutdown; Docker must not kill CRex first (D68).
+    stop_grace_period: 40s
 
 volumes:
   pgdata:

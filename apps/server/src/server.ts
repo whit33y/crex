@@ -14,6 +14,7 @@ import { aiEnvOf, type AllServerEnv, type ServerEnv, type WorkerServerEnv } from
 import { consoleLog, type Log } from './log';
 import { REVIEW_RUN_QUEUE, startQueue, type ReviewRunJob } from './queue';
 import { recordDelivery } from './history';
+import { startCleanup } from './recovery';
 import { performQueuedReviewRun, queueReviewRun } from './review-runs';
 import { createWebhookRoutes } from './webhooks';
 
@@ -25,6 +26,10 @@ export interface ServerOptions {
   model?: AiLanguageModel;
   /** GitHub request throttling and retries; on by default, tests turn it off. */
   githubThrottleAndRetry?: boolean;
+  /** How often a worker looks for review runs whose job pg-boss has failed; a minute by default. */
+  cleanupIntervalMs?: number;
+  /** How long `close()` lets running jobs finish; pg-boss's 30 seconds by default (D68). */
+  shutdownTimeoutMs?: number;
   log?: Log;
 }
 
@@ -34,6 +39,9 @@ export interface RunningServer {
   /** Stops taking requests, lets running jobs finish, and disconnects. */
   close: () => Promise<void>;
 }
+
+/** pg-boss's default: how long `close()` lets running jobs finish (D68). */
+const SHUTDOWN_TIMEOUT_MS = 30_000;
 
 /** The server cannot start; the message says why and what to check. */
 export class StartupError extends Error {
@@ -52,6 +60,7 @@ export async function startServer(env: ServerEnv, options: ServerOptions): Promi
 
   const db = createDb(env.DATABASE_URL);
   const boss = await startQueue(env.DATABASE_URL, log);
+  let stopCleanup: (() => Promise<void>) | undefined;
   if (worker) {
     const deps = { db, log, ...worker };
     await boss.work<ReviewRunJob>(
@@ -61,6 +70,8 @@ export async function startServer(env: ServerEnv, options: ServerOptions): Promi
         if (job) await performQueuedReviewRun(deps, job.data.reviewRunId);
       },
     );
+    // Review runs left behind by a dead worker or an earlier shutdown end now (D64, D68).
+    stopCleanup = await startCleanup({ ...deps, boss }, options.cleanupIntervalMs);
   }
 
   const app = createApp({
@@ -97,7 +108,13 @@ export async function startServer(env: ServerEnv, options: ServerOptions): Promi
           listening.close((error) => (error ? reject(error) : resolve())),
         );
       }
-      await boss.stop({ graceful: true });
+      await stopCleanup?.();
+      // Jobs still running after the timeout are failed by pg-boss; the next cleanup ends
+      // their review runs (D68).
+      await boss.stop({
+        graceful: true,
+        timeout: options.shutdownTimeoutMs ?? SHUTDOWN_TIMEOUT_MS,
+      });
       await db.$disconnect();
     },
   };

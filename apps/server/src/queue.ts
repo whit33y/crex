@@ -16,6 +16,9 @@ export interface ReviewRunJob {
 const REVIEW_RUN_QUEUE_OPTIONS = {
   retryLimit: 0,
   expireInSeconds: 900,
+  // A worker that stops sending heartbeats loses its job after about a minute and a half, and
+  // cleanup ends the review run (D64). pg-boss workers refresh it every 15 seconds.
+  heartbeatSeconds: 30,
   // LISTEN/NOTIFY wakes the worker as soon as a webhook queues a job; polling stays as backup.
   notify: true,
 };

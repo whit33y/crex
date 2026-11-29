@@ -182,7 +182,12 @@ describe('startup', () => {
     await server.start({ model: replyingModel(REPLY) });
 
     const queue = await withBoss((boss) => boss.getQueue(REVIEW_RUN_QUEUE));
-    expect(queue).toMatchObject({ policy: 'exclusive', retryLimit: 0, expireInSeconds: 900 });
+    expect(queue).toMatchObject({
+      policy: 'exclusive',
+      retryLimit: 0,
+      expireInSeconds: 900,
+      heartbeatSeconds: 30,
+    });
   });
 
   it('refuses a review-run queue with another policy', async () => {

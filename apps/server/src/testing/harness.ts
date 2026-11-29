@@ -50,6 +50,10 @@ export interface StartOptions {
   model: AiLanguageModel;
   /** Environment variables to add or override; `undefined` removes one. */
   env?: Record<string, string | undefined>;
+  /** How often the worker looks for review runs whose job pg-boss has failed. */
+  cleanupIntervalMs?: number;
+  /** How long `close()` lets running jobs finish. */
+  shutdownTimeoutMs?: number;
 }
 
 const FINAL_STATUSES = ['completed', 'skipped', 'failed'];
@@ -112,7 +116,7 @@ export function useServer() {
      * Registers the GitHub App on the fake GitHub and starts a server. Called again in the same
      * test, it starts another server on the same database (for separate roles).
      */
-    async start({ model, env = {} }: StartOptions): Promise<RunningServer> {
+    async start({ model, env = {}, ...timings }: StartOptions): Promise<RunningServer> {
       github.registerApp({
         id: APP_ID,
         slug: APP_SLUG,
@@ -125,6 +129,7 @@ export function useServer() {
         listen: false,
         model,
         githubThrottleAndRetry: false,
+        ...timings,
         log: (line) => logs.push(line),
       });
       servers.push(server);
