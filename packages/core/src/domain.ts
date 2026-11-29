@@ -62,7 +62,7 @@ export interface HunkExcerpt {
   lines: ExcerptLine[];
 }
 
-/** A set of files reviewed together in one model call. */
+/** A set of files reviewed together in one LLM call. */
 export interface FileGroup {
   files: ReviewFile[];
 }
@@ -119,10 +119,16 @@ export const FOCUS_AREAS = [
 export type FocusArea = (typeof FOCUS_AREAS)[number];
 export type FocusWeight = 'off' | 'low' | 'medium' | 'high';
 
-/** A finding that cannot be published, with the reason. */
+/** Why a finding cannot be published, as the review run history records it (D60). */
+export type DropCause = 'not_in_diff' | 'ignored';
+
+/** A finding that cannot be published, with why. */
 export interface DroppedFinding {
   finding: Finding;
-  reason: string;
+  /** Why, as a code for the review run history. */
+  cause: DropCause;
+  /** The cause in words, for people. */
+  explanation: string;
 }
 
 /** Where each finding of a review run goes, decided by code and never by the model (D33). */
@@ -151,6 +157,21 @@ export interface Publication {
   /** Markdown of the summary comment. The VCS adapter adds its hidden marker. */
   summaryComment: string;
   inlineComments: InlineComment[];
+}
+
+/**
+ * How a status check ends (D59): `success` once the publication is sent, `skipped` for a
+ * skipped review run, `failure` on error. `neutral` is never used.
+ */
+export type StatusCheckConclusion = 'success' | 'skipped' | 'failure';
+
+/** The final state of a status check, shown on the pull request's head commit. */
+export interface StatusCheckResult {
+  conclusion: StatusCheckConclusion;
+  /** One line, e.g. `2 inline comments, 1 finding in the summary comment`. */
+  title: string;
+  /** Markdown with the details, e.g. the skip reason or the error message. */
+  text: string;
 }
 
 /** Instructions from `.crex.yaml` for the files matching a glob, e.g. `src/api/**`. */

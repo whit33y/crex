@@ -28,8 +28,11 @@ export function placeFindings(
   for (const finding of findings) {
     const hunks = hunksByPath.get(finding.file);
     if (!hunks) {
-      const reason = ignoredPaths.has(finding.file) ? IGNORED : NOT_IN_DIFF;
-      placed.dropped.push({ finding, reason });
+      placed.dropped.push(
+        ignoredPaths.has(finding.file)
+          ? { finding, cause: 'ignored', explanation: IGNORED }
+          : { finding, cause: 'not_in_diff', explanation: NOT_IN_DIFF },
+      );
       continue;
     }
     const first = hunkContaining(hunks, Math.min(finding.startLine, finding.endLine));

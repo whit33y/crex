@@ -116,6 +116,8 @@ docker compose up -d --build
 curl localhost:3000/readyz
 ```
 
+To review pull requests as a GitHub App, register the App and fill `.env` as described in [`docs/05-github-app.md`](docs/05-github-app.md).
+
 ## Layout
 
 ```

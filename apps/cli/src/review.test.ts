@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub } from './testing/fake-github';
-import { failingModel, promptsSeenBy, replyingModel } from './testing/mock-model';
+import { useFakeGitHub, failingModel, promptsSeenBy, replyingModel } from '@crex/testing';
 
 /**
  * Seam 1: `crex review` called as a function, against an in-memory fake GitHub (msw) and a
@@ -190,7 +189,7 @@ describe('crex review --dry-run', () => {
     expect(github.writeRequests()).toEqual([]);
   });
 
-  it('exits 1 with the reason when the model call fails', async () => {
+  it('exits 1 with the reason when the LLM call fails', async () => {
     addCartPullRequest();
     const { io, stdout, stderr } = captureIo({ model: failingModel('provider is down') });
 

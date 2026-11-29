@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub, type FakeFile } from './testing/fake-github';
-import { fileGroupPrompts, groupAwareModel, summaryMergePrompts } from './testing/mock-model';
+import {
+  useFakeGitHub,
+  type FakeFile,
+  fileGroupPrompts,
+  groupAwareModel,
+  summaryMergePrompts,
+} from '@crex/testing';
 
 /**
- * Seam 1: a pull request too large for one model call. Grouping is forced with a small
- * CREX_AI_CONTEXT_WINDOW; assertions look at the model calls, what reached GitHub, stdout and
+ * Seam 1: a pull request too large for one LLM call. Grouping is forced with a small
+ * CREX_AI_CONTEXT_WINDOW; assertions look at the LLM calls, what reached GitHub, stdout and
  * the exit code.
  */
 

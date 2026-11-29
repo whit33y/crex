@@ -29,8 +29,8 @@
     "@crex/core": "workspace:*",
     "@crex/db": "workspace:*",
     "@crex/server": "workspace:*",
+    "@crex/testing": "workspace:*",
     "@crex/vcs": "workspace:*",
-    "ai": "^7.0.183",
-    "msw": "^3.0.8"
+    "ai": "^7.0.183"
   }
 }

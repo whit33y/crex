@@ -21,6 +21,10 @@ _Avoid_: organization, workspace (as a config layer)
 **Repository**:
 A VCS repository enabled in CRex.
 
+**Installation**:
+A GitHub App installed on an account or organization, covering the repositories chosen there. The installation, not a list in CRex, decides which repositories the App reviews.
+_Avoid_: integration, app install
+
 **Effective config**:
 The configuration for one review run after merging all layers, with the source of every value.
 
@@ -29,6 +33,18 @@ The configuration for one review run after merging all layers, with the source o
 **Review run**:
 One pass of CRex over a specific pull request at a specific commit.
 _Avoid_: review (as a noun for this), job, scan
+
+**Webhook delivery**:
+One correctly signed webhook request from a VCS, kept with what CRex did with it: queued a review run, found one already queued, or ignored it. A Redeliver is a new delivery with the same delivery id.
+_Avoid_: event (for the delivery), hook
+
+**Trigger**:
+The pull request action that started a review run: `opened`, `reopened` or `ready_for_review`.
+_Avoid_: event (for the action)
+
+**LlmCall**:
+One call to the model within a review run, with its role (`file_group` for reviewing one file group, `summary_merge` for merging their summaries), tokens and latency.
+_Avoid_: model call, request, completion
 
 **Finding**:
 A single issue the model reports: file, lines, severity, category, description and confidence.
@@ -41,8 +57,13 @@ A topic the review emphasises (security, bugs, performance, ...) with a weight.
 A Markdown file with review guidelines for one technology or topic.
 _Avoid_: rules file, template
 
+**Status check**:
+The result CRex sets on the pull request's head commit for every review run: whether it finished, was skipped or failed. On GitHub it is a check run, on providers without one a commit status.
+_Avoid_: gate (for the status check itself), build status
+
 **Gate**:
-A status check that can block merging.
+The setting that makes the status check fail when a finding reaches a severity threshold. A status check that is marked as required in the VCS then blocks merging.
+_Avoid_: status check (for the setting)
 
 ## Publication
 

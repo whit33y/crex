@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub, type FakeGitHub } from './testing/fake-github';
-import { replyingModel } from './testing/mock-model';
+import { useFakeGitHub, type FakeGitHub, replyingModel } from '@crex/testing';
 
 /**
  * Seam 1 in GitHub Actions mode: `crex review` with no flags, the runner's environment variables
@@ -129,7 +128,7 @@ describe('crex review in GitHub Actions', () => {
     ['a fork', 'mallory/shop'],
     ['a deleted fork', null],
   ])(
-    'skips a pull request from %s: no model call, no write to GitHub, exit 0',
+    'skips a pull request from %s: no LLM call, no write to GitHub, exit 0',
     async (_, headRepo) => {
       github.addPullRequest({
         owner: 'acme',
@@ -210,6 +209,32 @@ describe('crex review in GitHub Actions', () => {
     expect(stderr()).toContain(why);
     expect(model.doGenerateCalls).toHaveLength(0);
     expect(github.requests).toEqual([]);
+  });
+});
+
+describe('crex review --repo --pr in GitHub Actions (the manual workflow, D69)', () => {
+  const github = useFakeGitHub();
+
+  it('writes its own summary comment and leaves the GitHub App one alone', async () => {
+    addPullRequest(github);
+    // The workflow passes GITHUB_TOKEN as CREX_VCS_TOKEN: `GET /user` answers 403.
+    github.setAuthenticatedUser(null);
+    const appComment = github.addComment('acme', 'shop', 7, {
+      author: 'crex-app[bot]',
+      body: '<!-- crex:summary -->\nThe App reviewed this.',
+    });
+    const env = { GITHUB_ACTIONS: 'true', CREX_VCS_TOKEN: 'ghs_actions' };
+    const { io, stderr } = captureIo({ env });
+
+    const code = await runCli(['review', '--repo', 'acme/shop', '--pr', '7'], io);
+
+    expect(stderr()).toBe('');
+    expect(code).toBe(0);
+    const comments = github.commentsOn('acme', 'shop', 7);
+    expect(comments).toHaveLength(2);
+    expect(comments[0]).toEqual(appComment);
+    expect(comments[1]).toMatchObject({ author: 'github-actions[bot]' });
+    expect(comments[1]!.body).toContain('Adds a cart total.');
   });
 });
 

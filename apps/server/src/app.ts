@@ -6,6 +6,8 @@ export interface AppDeps {
   /** Throws when a dependency (e.g. the database) is not reachable. */
   checkReady: () => Promise<void>;
   webDir?: string | undefined;
+  /** Webhook endpoints, mounted at `/webhooks`. */
+  webhooks?: Hono | undefined;
 }
 
 function createApi(deps: AppDeps) {
@@ -28,6 +30,7 @@ export function createApp(deps: AppDeps): Hono {
     }
   });
 
+  if (deps.webhooks) app.route('/webhooks', deps.webhooks);
   app.route('/api/v1', createApi(deps));
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 

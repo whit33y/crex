@@ -9,6 +9,7 @@ import type {
   RepoRef,
   EffectiveConfig,
   ReviewSettings,
+  StatusCheckResult,
   TokenUsage,
 } from './domain';
 
@@ -34,6 +35,13 @@ export interface VcsProvider {
    * hidden marker, or creates it when there is none.
    */
   upsertSummaryComment(pr: PrRef, body: string): Promise<void>;
+  /**
+   * Starts the status check `crex/review` on a commit as in progress (D49). Returns an opaque
+   * id that `completeStatusCheck` takes, so completion updates the same status check.
+   */
+  startStatusCheck(repo: RepoRef, sha: string): Promise<string>;
+  /** Completes a status check `startStatusCheck` started. */
+  completeStatusCheck(repo: RepoRef, id: string, result: StatusCheckResult): Promise<void>;
 }
 
 /**
@@ -72,6 +80,8 @@ export interface FileGroupRequest {
   pullRequest: PullRequest;
   group: FileGroup;
   settings: ReviewSettings;
+  /** Cancels the call once aborted. */
+  signal?: AbortSignal | undefined;
 }
 
 /** What the model answered for one file group. */
@@ -87,6 +97,8 @@ export interface SummaryMergeRequest {
   /** One short summary per file group, in group order. */
   summaries: string[];
   settings: ReviewSettings;
+  /** Cancels the call once aborted. */
+  signal?: AbortSignal | undefined;
 }
 
 export interface MergedSummary {
@@ -105,6 +117,6 @@ export interface ReviewModel {
   /** Tokens the model takes in one call; file groups are sized from it. */
   readonly contextWindow: number;
   reviewFileGroup(request: FileGroupRequest): Promise<FileGroupResult>;
-  /** The `summary` role: merges the summaries of several file groups into one. */
+  /** The `summary_merge` role: merges the summaries of several file groups into one. */
   mergeSummaries(request: SummaryMergeRequest): Promise<MergedSummary>;
 }

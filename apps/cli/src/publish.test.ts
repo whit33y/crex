@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub } from './testing/fake-github';
-import { failingModel, replyingModel, type ModelFinding } from './testing/mock-model';
+import {
+  useFakeGitHub,
+  type FakePullRequest,
+  failingModel,
+  replyingModel,
+  type ModelFinding,
+} from '@crex/testing';
 
 /**
  * Seam 1: `crex review` without `--dry-run` publishes the review run to the pull request. The
@@ -26,13 +31,14 @@ function captureIo(overrides: Partial<CliIo> = {}) {
 const REVIEW = ['review', '--repo', 'acme/shop', '--pr', '7'];
 
 /** `src/cart.ts` has 30 lines at the head commit; the diff touches lines 3–5 and 20–22. */
-function addCartPullRequest() {
+function addCartPullRequest(overrides: Partial<FakePullRequest> = {}) {
   const content = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
   github.addPullRequest({
     owner: 'acme',
     repo: 'shop',
     number: 7,
     headSha: 'head777',
+    ...overrides,
     files: [
       {
         path: 'src/cart.ts',
@@ -266,7 +272,7 @@ describe('crex review publishes the review run', () => {
     expect(github.commentsOn('acme', 'shop', 7)[0]!.body).toContain('Nothing to see here.');
   });
 
-  it('sends nothing to the pull request and exits 1 when the model call fails', async () => {
+  it('sends nothing to the pull request and exits 1 when the LLM call fails', async () => {
     addCartPullRequest();
     const { io, stderr } = captureIo({ model: failingModel('provider is down') });
 
@@ -307,25 +313,18 @@ describe('crex review publishes the review run', () => {
     expect(github.writeRequests()).toEqual([]);
   });
 
-  it('skips a pull request from a fork: no model call, nothing published, exit 0', async () => {
-    github.addPullRequest({
-      owner: 'acme',
-      repo: 'shop',
-      number: 7,
-      headRepo: 'mallory/shop',
-      files: [{ path: 'src/cart.ts', patch: '@@ -0,0 +1 @@\n+line 1', content: 'line 1\n' }],
-    });
-    const model = replyingModel({ summary: 'Should not run.', findings: [] });
-    const { io, stdout, stderr } = captureIo({ model });
+  it('reviews a pull request from a fork and publishes to it', async () => {
+    addCartPullRequest({ headRepo: 'mallory/shop' });
+    const model = replyingModel({ summary: 'Changes the cart.', findings: [finding()] });
+    const { io, stderr } = captureIo({ model });
 
     const code = await runCli(REVIEW, io);
 
     expect(stderr()).toBe('');
     expect(code).toBe(0);
-    expect(stdout()).toMatch(/skipped/i);
-    expect(stdout()).toMatch(/fork/i);
-    expect(model.doGenerateCalls).toHaveLength(0);
-    expect(github.writeRequests()).toEqual([]);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(github.reviewsOn('acme', 'shop', 7)).toHaveLength(1);
+    expect(github.commentsOn('acme', 'shop', 7)[0]!.body).toContain('Changes the cart.');
   });
 
   it('skips the pull request review when no finding sits inside a hunk', async () => {

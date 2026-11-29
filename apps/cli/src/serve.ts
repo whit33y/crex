@@ -1,4 +1,4 @@
-import { EnvError, parseServerEnv, startServer } from '@crex/server';
+import { EnvError, parseServerEnv, startServer, StartupError } from '@crex/server';
 import pkg from '../package.json' with { type: 'json' };
 import type { CliIo } from './cli';
 import { MigrationError, runMigrations } from './migrate';
@@ -16,7 +16,7 @@ export async function serve(withMigrations: boolean, io: CliIo): Promise<number>
   return reportConfigErrors(io, async () => {
     const env = parseServerEnv(io.env);
     if (withMigrations) await runMigrations();
-    const server = await startServer(env, pkg.version);
+    const server = await startServer(env, { version: pkg.version });
     await new Promise<void>((resolve) => {
       const stop = () => void server.close().finally(resolve);
       process.once('SIGINT', stop);
@@ -30,7 +30,11 @@ async function reportConfigErrors(io: CliIo, run: () => Promise<number>): Promis
   try {
     return await run();
   } catch (error) {
-    if (error instanceof EnvError || error instanceof MigrationError) {
+    if (
+      error instanceof EnvError ||
+      error instanceof MigrationError ||
+      error instanceof StartupError
+    ) {
       io.stderr.write(`${error.message}\n`);
       return 1;
     }

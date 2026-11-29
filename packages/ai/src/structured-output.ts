@@ -41,6 +41,8 @@ export interface StructuredRequest<T> {
   name: string;
   system: string;
   prompt: string;
+  /** Cancels the call once aborted. */
+  abortSignal?: AbortSignal | undefined;
 }
 
 export interface StructuredResult<T> {
@@ -92,6 +94,7 @@ async function jsonSchemaModeCall<T>(
       model: request.model,
       system: request.system,
       messages,
+      ...abortable(request.abortSignal),
       output: Output.object({ schema: request.schema, name: request.name }),
     });
     return { ok: true, output: result.output, usage: toTokenUsage(result.totalUsage) };
@@ -117,10 +120,16 @@ async function promptModeCall<T>(
     model: request.model,
     system: `${request.system}\n\n${describeJson(request.schema)}`,
     messages,
+    ...abortable(request.abortSignal),
   });
   const usage = toTokenUsage(result.totalUsage);
   const validation = validate(request.schema, result.text);
   return validation.ok ? { ...validation, usage } : { ...validation, text: result.text, usage };
+}
+
+/** The AI SDK option that cancels a call, when there is a signal. */
+export function abortable(signal: AbortSignal | undefined): { abortSignal?: AbortSignal } {
+  return signal ? { abortSignal: signal } : {};
 }
 
 function describeJson(schema: z.ZodType): string {

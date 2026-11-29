@@ -15,7 +15,7 @@ import { groupFiles } from './grouping';
 
 /**
  * Level 1 context: the diff and the full changed files, read through the VCS API at the head
- * commit, split into file groups that fit the token budget of one model call. Files matching
+ * commit, split into file groups that fit the token budget of one LLM call. Files matching
  * an ignore glob are left out of both the groups and the files not reviewed.
  */
 export function createApiContextProvider(vcs: VcsProvider): ContextProvider {

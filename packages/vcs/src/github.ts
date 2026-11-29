@@ -5,6 +5,7 @@ import type {
   Publication,
   PullRequest,
   RepoRef,
+  StatusCheckResult,
   VcsProvider,
 } from '@crex/core';
 import { Octokit } from '@octokit/core';
@@ -13,6 +14,7 @@ import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
 import { retry } from '@octokit/plugin-retry';
 import { throttling, type ThrottlingOptions } from '@octokit/plugin-throttling';
 import { RequestError } from '@octokit/request-error';
+import type { EndpointOptions, RequestInterface, RequestParameters, Route } from '@octokit/types';
 
 const CrexOctokit = Octokit.plugin(restEndpointMethods, paginateRest, throttling, retry);
 type CrexOctokit = InstanceType<typeof CrexOctokit>;
@@ -20,16 +22,26 @@ type CommentId = NonNullable<
   Parameters<CrexOctokit['rest']['issues']['updateComment']>[0]
 >['comment_id'];
 
+/** Returns a current token on every request, e.g. a cached GitHub App installation token. */
+export type TokenSource = () => Promise<string>;
+
 export interface GitHubProviderOptions {
-  token: string;
+  /** A fixed token, or a source asked for one before every request. */
+  token: string | TokenSource;
   /** REST API root: `https://api.github.com`, or `https://HOST/api/v3` on GitHub Enterprise Server. */
-  baseUrl?: string;
+  baseUrl?: string | undefined;
   /**
    * Login behind the token when it is known up front, such as `github-actions[bot]` for the
    * Actions `GITHUB_TOKEN`. Without it the adapter asks `GET /user`; an installation token
    * cannot read that, and the adapter then takes the newest summary comment by a bot account.
    */
   login?: string;
+  /**
+   * Login to take when `GET /user` is not allowed, such as `github-actions[bot]` for a token
+   * that may be the Actions `GITHUB_TOKEN` (D69). Without it the adapter takes the newest
+   * summary comment by a bot account.
+   */
+  fallbackLogin?: string | undefined;
   /**
    * Request throttling and retries on rate limits and server errors. On by default; tests turn
    * it off because it spaces writes seconds apart and retries with backoff.
@@ -55,13 +67,25 @@ export const GITHUB_API_URL = 'https://api.github.com';
 /** Hidden marker by which a later review run finds its summary comment. */
 export const SUMMARY_COMMENT_MARKER = '<!-- crex:summary -->';
 
+/** Name of the check run that carries the status check (D49). */
+export const STATUS_CHECK_NAME = 'crex/review';
+
 /** The GitHub adapter of the VCS port. Octokit stays inside; only domain types come out. */
 export function createGitHubProvider(options: GitHubProviderOptions): VcsProvider {
-  const octokit = createOctokit(options);
+  const { token, ...octokitOptions } = options;
+  const octokit = createOctokit({
+    ...octokitOptions,
+    auth: typeof token === 'string' ? { auth: token } : { authStrategy: tokenSourceAuth(token) },
+  });
   let identity: Promise<string | null> | undefined;
-  /** Login behind the token, or `null` when the token cannot read it (an installation token). */
+  /**
+   * Login behind the token, or `null` when the token cannot read it (an installation token)
+   * and there is no fallback login.
+   */
   const authenticatedLogin = () =>
-    (identity ??= options.login ? Promise.resolve(options.login) : whoAmI(octokit));
+    (identity ??= options.login
+      ? Promise.resolve(options.login)
+      : whoAmI(octokit).then((login) => login ?? options.fallbackLogin ?? null));
 
   /** The id of the summary comment an earlier review run left under this identity, if any. */
   const findOwnSummaryComment = async (pr: PrRef) => {
@@ -212,6 +236,35 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
     async upsertSummaryComment(pr: PrRef, body: string): Promise<void> {
       await writeSummaryComment(pr, body, await findOwnSummaryComment(pr));
     },
+
+    // A check run; only a GitHub App may create one (D66).
+    async startStatusCheck(repo: RepoRef, sha: string): Promise<string> {
+      const { data } = await call(() =>
+        octokit.rest.checks.create({
+          owner: repo.owner,
+          repo: repo.name,
+          name: STATUS_CHECK_NAME,
+          head_sha: sha,
+          status: 'in_progress',
+          started_at: new Date().toISOString(),
+        }),
+      );
+      return String(data.id);
+    },
+
+    async completeStatusCheck(repo: RepoRef, id: string, result: StatusCheckResult): Promise<void> {
+      await call(() =>
+        octokit.rest.checks.update({
+          owner: repo.owner,
+          repo: repo.name,
+          check_run_id: Number(id),
+          status: 'completed',
+          conclusion: result.conclusion,
+          completed_at: new Date().toISOString(),
+          output: { title: result.title, summary: result.text },
+        }),
+      );
+    },
   };
 }
 
@@ -225,11 +278,34 @@ async function whoAmI(octokit: CrexOctokit): Promise<string | null> {
   }
 }
 
-function createOctokit({
-  token,
+interface OctokitOptions {
+  baseUrl?: string | undefined;
+  throttleAndRetry?: boolean | undefined;
+  /** `{ auth }` for a fixed token, `{ authStrategy, auth? }` for anything else. */
+  auth: Record<string, unknown>;
+}
+
+/** An Octokit auth strategy that asks `source` for the token before every request. */
+function tokenSourceAuth(source: TokenSource) {
+  return () =>
+    Object.assign(async () => ({ type: 'token', token: await source() }), {
+      hook: async (
+        request: RequestInterface,
+        route: Route | EndpointOptions,
+        parameters?: RequestParameters,
+      ) => {
+        const endpoint = request.endpoint.merge(route as string, parameters);
+        endpoint.headers.authorization = `token ${await source()}`;
+        return request(endpoint as EndpointOptions);
+      },
+    });
+}
+
+export function createOctokit({
   baseUrl,
   throttleAndRetry = true,
-}: GitHubProviderOptions): CrexOctokit {
+  auth,
+}: OctokitOptions): CrexOctokit {
   const throttle: ThrottlingOptions = {
     enabled: throttleAndRetry,
     // Retry once after the primary rate limit resets; give up on secondary limits.
@@ -237,7 +313,7 @@ function createOctokit({
     onSecondaryRateLimit: () => false,
   };
   return new CrexOctokit({
-    auth: token,
+    ...auth,
     baseUrl: (baseUrl ?? GITHUB_API_URL).replace(/\/+$/, ''),
     userAgent: 'crex',
     throttle,
@@ -245,7 +321,7 @@ function createOctokit({
   });
 }
 
-async function call<T>(request: () => Promise<T>): Promise<T> {
+export async function call<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();
   } catch (error) {

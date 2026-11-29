@@ -19,6 +19,8 @@ export interface ReviewRunDeps {
 
 export interface ReviewRunInput {
   pr: PrRef;
+  /** Stops the review run between steps and cancels LLM calls once aborted. */
+  signal?: AbortSignal;
 }
 
 export interface CompletedReviewRun {
@@ -33,7 +35,23 @@ export interface CompletedReviewRun {
   notReviewed: NotReviewedFile[];
   /** Model name, for the footer. */
   model: string;
+  /** Summed over every LLM call, for the footer. */
   usage: TokenUsage;
+  /** Every LLM call of the review run, in order, for the review run history. */
+  llmCalls: LlmCall[];
+}
+
+/**
+ * The part an LLM call plays in a review run (spec 5.3): reviewing one file group, or merging
+ * the summaries of several file groups into one.
+ */
+export type LlmCallRole = 'file_group' | 'summary_merge';
+
+/** One LLM call: one file group review or the summary merge. */
+export interface LlmCall extends TokenUsage {
+  role: LlmCallRole;
+  /** Wall-clock time from request to answer, in milliseconds. */
+  latencyMs: number;
 }
 
 /** The review run stopped before asking the model, e.g. for a draft pull request. */
@@ -61,12 +79,10 @@ export async function performReviewRun(
   deps: ReviewRunDeps,
   input: ReviewRunInput,
 ): Promise<ReviewRunOutcome> {
+  const { signal } = input;
   const pullRequest = await deps.vcs.getPullRequest(input.pr);
-  if (pullRequest.isFork) {
-    // Reviewing forks needs server mode (M2); no configuration turns this on.
-    return { status: 'skipped', pullRequest, reason: 'the pull request comes from a fork' };
-  }
   const config = await deps.config.load(pullRequest);
+  signal?.throwIfAborted();
 
   const skipReason = reasonToSkip(pullRequest, config.triggers);
   if (skipReason) return { status: 'skipped', pullRequest, reason: skipReason };
@@ -79,31 +95,44 @@ export async function performReviewRun(
 
   const findings: Finding[] = [];
   const summaries: string[] = [];
-  const usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
+  const llmCalls: LlmCall[] = [];
+  const timed = async <T extends { usage: TokenUsage }>(
+    role: LlmCallRole,
+    call: () => Promise<T>,
+  ): Promise<T> => {
+    signal?.throwIfAborted();
+    const started = performance.now();
+    const result = await call();
+    llmCalls.push({
+      role,
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
+      latencyMs: Math.round(performance.now() - started),
+    });
+    return result;
+  };
 
   for (const group of context.groups) {
-    const result = await deps.model.reviewFileGroup({
-      pullRequest,
-      group,
-      settings: config.settings,
-    });
+    const result = await timed('file_group', () =>
+      deps.model.reviewFileGroup({ pullRequest, group, settings: config.settings, signal }),
+    );
     findings.push(...result.findings);
     summaries.push(result.summary);
-    usage.inputTokens += result.usage.inputTokens;
-    usage.outputTokens += result.usage.outputTokens;
   }
 
+  signal?.throwIfAborted();
   let summary = summaries[0] ?? '';
   if (summaries.length > 1) {
-    const merged = await deps.model.mergeSummaries({
-      pullRequest,
-      summaries,
-      settings: config.settings,
-    });
+    const merged = await timed('summary_merge', () =>
+      deps.model.mergeSummaries({ pullRequest, summaries, settings: config.settings, signal }),
+    );
     summary = merged.summary;
-    usage.inputTokens += merged.usage.inputTokens;
-    usage.outputTokens += merged.usage.outputTokens;
   }
+
+  const usage: TokenUsage = {
+    inputTokens: llmCalls.reduce((sum, call) => sum + call.inputTokens, 0),
+    outputTokens: llmCalls.reduce((sum, call) => sum + call.outputTokens, 0),
+  };
 
   return {
     status: 'completed',
@@ -121,6 +150,7 @@ export async function performReviewRun(
     notReviewed: context.notReviewed,
     model: deps.model.name,
     usage,
+    llmCalls,
   };
 }
 

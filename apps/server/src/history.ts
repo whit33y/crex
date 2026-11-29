@@ -1,0 +1,52 @@
+import type { CompletedReviewRun, Finding } from '@crex/core';
+import type { Prisma } from '@crex/db';
+
+/**
+ * The review run history of a completed review run (D50, D60): every finding with where it
+ * went and why it is not an inline comment.
+ */
+export function findingRows(
+  reviewRunId: string,
+  outcome: CompletedReviewRun,
+): Prisma.FindingCreateManyInput[] {
+  const { inline, outsideHunks, dropped } = outcome.placement;
+  const row = (finding: Finding) => ({
+    reviewRunId,
+    file: finding.file,
+    startLine: finding.startLine,
+    endLine: finding.endLine,
+    severity: finding.severity,
+    category: finding.category,
+    title: finding.title,
+    body: finding.body,
+    confidence: finding.confidence,
+  });
+  return [
+    ...inline.map((finding) => ({ ...row(finding), placement: 'inline_comment' as const })),
+    ...outsideHunks.map((finding) => ({
+      ...row(finding),
+      placement: 'summary_comment' as const,
+      reason: 'outside_hunks' as const,
+    })),
+    ...dropped.map(({ finding, cause }) => ({
+      ...row(finding),
+      placement: 'dropped' as const,
+      reason: cause,
+    })),
+  ];
+}
+
+/** Every LLM call of a completed review run, with the model that answered it. */
+export function llmCallRows(
+  reviewRunId: string,
+  outcome: CompletedReviewRun,
+): Prisma.LlmCallCreateManyInput[] {
+  return outcome.llmCalls.map((call) => ({
+    reviewRunId,
+    role: call.role,
+    modelName: outcome.model,
+    inputTokens: call.inputTokens,
+    outputTokens: call.outputTokens,
+    latencyMs: call.latencyMs,
+  }));
+}

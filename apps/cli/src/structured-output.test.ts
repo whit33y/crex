@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub } from './testing/fake-github';
-import { promptsSeenBy, scriptedModel, type ModelReply } from './testing/mock-model';
+import { useFakeGitHub, promptsSeenBy, scriptedModel, type ModelReply } from '@crex/testing';
 
 /**
  * Seam 1: structured output of the model (JSON Schema or prompt mode) and the one repair
- * attempt for invalid output, seen from the outside: model calls, stdout, stderr, exit code
+ * attempt for invalid output, seen from the outside: LLM calls, stdout, stderr, exit code
  * and requests to GitHub.
  */
 
