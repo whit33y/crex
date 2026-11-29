@@ -10,9 +10,21 @@ import type { Log } from './log';
 export interface WebhookDeps {
   /** `CREX_GITHUB_WEBHOOK_SECRET`. */
   githubSecret: string;
-  /** Records and queues a review run for a pull request event. */
-  queueReviewRun: (event: PullRequestEvent) => Promise<unknown>;
+  /** Records and queues a review run for a pull request event; returns its id. */
+  queueReviewRun: (event: PullRequestEvent) => Promise<string>;
+  /** Keeps a correctly signed delivery in the review run history (D50). */
+  recordDelivery: (delivery: ReceivedDelivery) => Promise<void>;
   log: Log;
+}
+
+/** A correctly signed webhook delivery and what CRex did with it. */
+export interface ReceivedDelivery {
+  deliveryId: string;
+  event: string;
+  action: string | undefined;
+  receivedAt: Date;
+  outcome: 'queued' | 'ignored';
+  reviewRunId?: string;
 }
 
 /**
@@ -22,6 +34,7 @@ export interface WebhookDeps {
  */
 export function createWebhookRoutes(deps: WebhookDeps): Hono {
   return new Hono().post('/github', async (c) => {
+    const receivedAt = new Date();
     const deliveryId = c.req.header('x-github-delivery') ?? 'unknown';
     let webhook;
     try {
@@ -45,10 +58,25 @@ export function createWebhookRoutes(deps: WebhookDeps): Hono {
 
     if (webhook.type === 'ignored') {
       const what = webhook.action ? `${webhook.event}.${webhook.action}` : webhook.event;
+      await deps.recordDelivery({
+        deliveryId,
+        event: webhook.event,
+        action: webhook.action,
+        receivedAt,
+        outcome: 'ignored',
+      });
       deps.log(`Ignored webhook delivery ${deliveryId} (${what}).`);
       return c.json({ status: 'ignored' }, 202);
     }
-    await deps.queueReviewRun(webhook);
+    const reviewRunId = await deps.queueReviewRun(webhook);
+    await deps.recordDelivery({
+      deliveryId,
+      event: 'pull_request',
+      action: webhook.trigger,
+      receivedAt,
+      outcome: 'queued',
+      reviewRunId,
+    });
     return c.json({ status: 'queued' }, 202);
   });
 }

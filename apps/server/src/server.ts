@@ -13,6 +13,7 @@ import { createApp } from './app';
 import { aiEnvOf, type ServerEnv } from './env';
 import { consoleLog, type Log } from './log';
 import { REVIEW_RUN_QUEUE, startQueue, type ReviewRunJob } from './queue';
+import { recordDelivery } from './history';
 import { performQueuedReviewRun, queueReviewRun } from './review-runs';
 import { createWebhookRoutes } from './webhooks';
 
@@ -78,6 +79,7 @@ export async function startServer(env: ServerEnv, options: ServerOptions): Promi
     webhooks: createWebhookRoutes({
       githubSecret: env.CREX_GITHUB_WEBHOOK_SECRET,
       queueReviewRun: (event) => queueReviewRun({ db, boss, log }, event),
+      recordDelivery: (delivery) => recordDelivery(db, delivery),
       log,
     }),
   });
