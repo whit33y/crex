@@ -33,7 +33,20 @@ export interface CompletedReviewRun {
   notReviewed: NotReviewedFile[];
   /** Model name, for the footer. */
   model: string;
+  /** Summed over every model call, for the footer. */
   usage: TokenUsage;
+  /** Every model call of the review run, in order, for the review run history. */
+  modelCalls: ModelCall[];
+}
+
+/** The part a model call plays in a review run (spec 5.3). */
+export type ModelCallRole = 'review' | 'summary';
+
+/** One call to the model: one file group review or the summary merge. */
+export interface ModelCall extends TokenUsage {
+  role: ModelCallRole;
+  /** Wall-clock time from request to answer, in milliseconds. */
+  latencyMs: number;
 }
 
 /** The review run stopped before asking the model, e.g. for a draft pull request. */
@@ -62,10 +75,6 @@ export async function performReviewRun(
   input: ReviewRunInput,
 ): Promise<ReviewRunOutcome> {
   const pullRequest = await deps.vcs.getPullRequest(input.pr);
-  if (pullRequest.isFork) {
-    // Reviewing forks needs server mode (M2); no configuration turns this on.
-    return { status: 'skipped', pullRequest, reason: 'the pull request comes from a fork' };
-  }
   const config = await deps.config.load(pullRequest);
 
   const skipReason = reasonToSkip(pullRequest, config.triggers);
@@ -79,31 +88,42 @@ export async function performReviewRun(
 
   const findings: Finding[] = [];
   const summaries: string[] = [];
-  const usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
+  const modelCalls: ModelCall[] = [];
+  const timed = async <T extends { usage: TokenUsage }>(
+    role: ModelCallRole,
+    call: () => Promise<T>,
+  ): Promise<T> => {
+    const started = performance.now();
+    const result = await call();
+    modelCalls.push({
+      role,
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
+      latencyMs: Math.round(performance.now() - started),
+    });
+    return result;
+  };
 
   for (const group of context.groups) {
-    const result = await deps.model.reviewFileGroup({
-      pullRequest,
-      group,
-      settings: config.settings,
-    });
+    const result = await timed('review', () =>
+      deps.model.reviewFileGroup({ pullRequest, group, settings: config.settings }),
+    );
     findings.push(...result.findings);
     summaries.push(result.summary);
-    usage.inputTokens += result.usage.inputTokens;
-    usage.outputTokens += result.usage.outputTokens;
   }
 
   let summary = summaries[0] ?? '';
   if (summaries.length > 1) {
-    const merged = await deps.model.mergeSummaries({
-      pullRequest,
-      summaries,
-      settings: config.settings,
-    });
+    const merged = await timed('summary', () =>
+      deps.model.mergeSummaries({ pullRequest, summaries, settings: config.settings }),
+    );
     summary = merged.summary;
-    usage.inputTokens += merged.usage.inputTokens;
-    usage.outputTokens += merged.usage.outputTokens;
   }
+
+  const usage: TokenUsage = {
+    inputTokens: modelCalls.reduce((sum, call) => sum + call.inputTokens, 0),
+    outputTokens: modelCalls.reduce((sum, call) => sum + call.outputTokens, 0),
+  };
 
   return {
     status: 'completed',
@@ -121,6 +141,7 @@ export async function performReviewRun(
     notReviewed: context.notReviewed,
     model: deps.model.name,
     usage,
+    modelCalls,
   };
 }
 
