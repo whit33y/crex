@@ -171,6 +171,8 @@ model LlmCall {
 enum WebhookDeliveryOutcome {
   queued
   ignored
+  /// The key (repository, pull request, head commit, trigger) was taken; no review run (D64).
+  already_queued
 }
 
 /// One correctly signed webhook delivery. Deliveries with a bad signature leave only a log line.

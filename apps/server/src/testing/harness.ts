@@ -102,6 +102,8 @@ export function useServer() {
   return {
     github,
     db: database,
+    /** The connection string of the test file's database (for a test-side pg-boss). */
+    databaseUrl: () => databaseUrl(),
     /** Lines the server logged during the current test. */
     logs,
     settled,
