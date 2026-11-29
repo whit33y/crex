@@ -32,6 +32,8 @@ function depsWithTwoFileGroups(model: ReviewModel): ReviewRunDeps {
       getFile: async () => null,
       publish: async () => {},
       upsertSummaryComment: async () => {},
+      startStatusCheck: async () => '1',
+      completeStatusCheck: async () => {},
     },
     config: {
       load: async () => ({
