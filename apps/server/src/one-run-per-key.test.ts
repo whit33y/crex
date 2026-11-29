@@ -112,6 +112,13 @@ describe('two deliveries for the same pull request, head commit and trigger', ()
     expect(runs.map((run) => run.status)).toEqual(['completed']);
     expect(server.github.reviewsOn('acme', 'shop', 7)).toHaveLength(1);
     expect(server.github.reviewsOn('acme', 'shop', 7)[0]!.author).toBe(BOT_LOGIN);
+    const deliveries = await server
+      .db()
+      .webhookDelivery.findMany({ orderBy: { receivedAt: 'asc' } });
+    expect(deliveries.map((d) => [d.deliveryId, d.outcome, d.reviewRunId])).toEqual([
+      ['delivery-1', 'queued', runs[0]!.id],
+      ['delivery-2', 'already_queued', null],
+    ]);
   });
 });
 
