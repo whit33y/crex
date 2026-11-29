@@ -1,6 +1,6 @@
 // CRex data model. Spec: docs/03-specyfikacja-mvp.md, section 8.
-// M0 ships only the instance settings table to prove the migration pipeline;
-// the remaining entities arrive with the milestones that use them.
+// Each milestone adds the entities it uses: M0 the instance settings, M2 the review run history.
+// pg-boss keeps its own `pgboss` schema; these migrations never touch it.
 
 generator client {
   provider = "prisma-client"
@@ -21,4 +21,83 @@ model InstanceSettings {
   updatedAt DateTime @updatedAt
 
   @@map("instance_settings")
+}
+
+/// A VCS repository CRex has heard from (D55). Recorded on its first webhook; the GitHub App
+/// installation decides which repositories CRex reviews, so there is no list to maintain.
+model Repository {
+  id             String        @id @default(uuid())
+  /// Name of the VCS connection. Always `github` in M2, with no foreign key (D58).
+  connectionId   String
+  /// The provider's own repository id, stable across renames.
+  externalId     String
+  /// `owner/name` as last seen in a webhook.
+  fullName       String
+  /// The GitHub App installation that covers the repository, as last seen in a webhook.
+  installationId BigInt?
+  /// No way to change it until M4.
+  enabled        Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  pullRequests   PullRequest[]
+
+  @@unique([connectionId, externalId])
+  @@map("repositories")
+}
+
+model PullRequest {
+  id           String      @id @default(uuid())
+  repositoryId String
+  repository   Repository  @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  number       Int
+  createdAt    DateTime    @default(now())
+  reviewRuns   ReviewRun[]
+
+  @@unique([repositoryId, number])
+  @@map("pull_requests")
+}
+
+/// The pull request event action that started a review run (D47).
+enum ReviewRunTrigger {
+  opened
+  reopened
+  ready_for_review
+}
+
+/// D61. `cancelled` arrives in M5.
+enum ReviewRunStatus {
+  queued
+  running
+  completed
+  skipped
+  failed
+}
+
+/// One pass of CRex over a pull request at a commit, queued by a webhook.
+model ReviewRun {
+  id            String           @id @default(uuid())
+  pullRequestId String
+  pullRequest   PullRequest      @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  /// The pg-boss job that performs the review run.
+  jobId         String?
+  trigger       ReviewRunTrigger
+  /// Commits named by the webhook that queued the review run.
+  baseSha       String
+  headSha       String
+  status        ReviewRunStatus  @default(queued)
+  /// Why the review run was skipped, e.g. a draft pull request.
+  skipReason    String?
+  /// Why the review run failed. Nothing is posted to the pull request then.
+  error         String?
+  /// The model of a completed review run, as named in the summary comment footer.
+  modelName     String?
+  inputTokens   Int?
+  outputTokens  Int?
+  createdAt     DateTime         @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+
+  @@index([pullRequestId])
+  @@index([status])
+  @@map("review_runs")
 }

@@ -1,3 +1,10 @@
+import { createPrivateKey } from 'node:crypto';
+import {
+  contextWindowFromEnv,
+  createModelFromEnv,
+  ModelConfigError,
+  structuredOutputModeFromEnv,
+} from '@crex/ai';
 import { z } from 'zod';
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -9,6 +16,40 @@ const masterKey = z
     error: 'CREX_MASTER_KEY must be 32 bytes encoded as base64 (openssl rand -base64 32).',
   });
 
+/** The GitHub App the server acts as (D54): registered by hand, given in the environment. */
+const appId = z
+  .string({ error: 'CREX_GITHUB_APP_ID is required: the App ID from the GitHub App settings.' })
+  .trim()
+  .regex(/^[1-9]\d*$/, {
+    error: 'CREX_GITHUB_APP_ID must be the numeric App ID from the GitHub App settings.',
+  });
+
+/** PEM, with escaped `\n` accepted so the key fits on one `.env` line. */
+const privateKey = z
+  .string({
+    error: 'CREX_GITHUB_APP_PRIVATE_KEY is required: the private key generated for the GitHub App.',
+  })
+  .transform((value) => value.trim().replaceAll('\\n', '\n'))
+  .refine(isPrivateKey, {
+    error:
+      'CREX_GITHUB_APP_PRIVATE_KEY must be the GitHub App private key in PEM (-----BEGIN RSA PRIVATE KEY----- ...). On one line, write the line breaks as \\n.',
+  });
+
+const webhookSecret = z
+  .string({
+    error: 'CREX_GITHUB_WEBHOOK_SECRET is required: the webhook secret set in the GitHub App.',
+  })
+  .min(1, { error: 'CREX_GITHUB_WEBHOOK_SECRET must not be empty.' });
+
+const apiUrl = z
+  .url({
+    protocol: /^https?$/,
+    error: 'CREX_GITHUB_API_URL must be an http(s) URL, such as https://github.example.com/api/v3.',
+  })
+  .optional();
+
+const optionalText = z.string().optional();
+
 const serverEnvSchema = z.object({
   DATABASE_URL: z.string({ error: 'DATABASE_URL is required.' }).startsWith('postgres', {
     error: 'DATABASE_URL must be a PostgreSQL connection string.',
@@ -17,7 +58,19 @@ const serverEnvSchema = z.object({
   CREX_HOST: z.string().default('0.0.0.0'),
   CREX_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   /** Directory with the built Angular app. When unset, the server serves only the API. */
-  CREX_WEB_DIR: z.string().optional(),
+  CREX_WEB_DIR: optionalText,
+  CREX_GITHUB_APP_ID: appId,
+  CREX_GITHUB_APP_PRIVATE_KEY: privateKey,
+  CREX_GITHUB_WEBHOOK_SECRET: webhookSecret,
+  /** REST API root for GitHub Enterprise Server; api.github.com when unset. */
+  CREX_GITHUB_API_URL: apiUrl,
+  // The model, as in CI mode (D46). Checked as a whole by `aiProblems`.
+  CREX_AI_PROVIDER: optionalText,
+  CREX_AI_MODEL: optionalText,
+  CREX_AI_API_KEY: optionalText,
+  CREX_AI_BASE_URL: optionalText,
+  CREX_AI_STRUCTURED_OUTPUT: optionalText,
+  CREX_AI_CONTEXT_WINDOW: optionalText,
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -27,10 +80,50 @@ export class EnvError extends Error {
 }
 
 export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
-  const result = serverEnvSchema.safeParse(source);
-  if (!result.success) {
-    const problems = result.error.issues.map((issue) => `  - ${issue.message}`).join('\n');
-    throw new EnvError(`Invalid configuration:\n${problems}`);
+  // An empty value in a `.env` file means "not set".
+  const present = Object.fromEntries(
+    Object.entries(source).filter(([, value]) => value !== undefined && value !== ''),
+  );
+  const result = serverEnvSchema.safeParse(present);
+  const problems = [
+    ...(result.success ? [] : result.error.issues.map((issue) => issue.message)),
+    ...aiProblems(present),
+  ];
+  if (!result.success || problems.length > 0) {
+    throw new EnvError(
+      `Invalid configuration:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`,
+    );
   }
   return result.data;
+}
+
+/** The CREX_AI_* variables, as the AI package reads them. */
+export function aiEnvOf(env: ServerEnv): Record<string, string | undefined> {
+  return Object.fromEntries(
+    Object.entries(env).filter(
+      (entry): entry is [string, string] =>
+        entry[0].startsWith('CREX_AI_') && typeof entry[1] === 'string',
+    ),
+  );
+}
+
+function isPrivateKey(pem: string): boolean {
+  try {
+    return createPrivateKey(pem).asymmetricKeyType === 'rsa';
+  } catch {
+    return false;
+  }
+}
+
+/** Builds the model exactly as the worker will, to report a bad CREX_AI_* value at startup. */
+function aiProblems(env: Record<string, string | undefined>): string[] {
+  try {
+    const { model } = createModelFromEnv(env);
+    structuredOutputModeFromEnv(env);
+    contextWindowFromEnv(env, model.modelId);
+    return [];
+  } catch (error) {
+    if (error instanceof ModelConfigError) return [error.message];
+    throw error;
+  }
 }

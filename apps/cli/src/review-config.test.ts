@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub, type FakeFile, type FakePullRequest } from '@crex/testing';
-import { promptsSeenBy, replyingModel } from './testing/mock-model';
+import {
+  useFakeGitHub,
+  type FakeFile,
+  type FakePullRequest,
+  promptsSeenBy,
+  replyingModel,
+} from '@crex/testing';
 
 /**
  * Seam 1: `.crex.yaml` as `crex review` sees it. The file is read through the API at the base

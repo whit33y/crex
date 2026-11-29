@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub } from '@crex/testing';
-import { failingModel, promptsSeenBy, replyingModel } from './testing/mock-model';
+import { useFakeGitHub, failingModel, promptsSeenBy, replyingModel } from '@crex/testing';
 
 /**
  * Seam 1: `crex review` called as a function, against an in-memory fake GitHub (msw) and a

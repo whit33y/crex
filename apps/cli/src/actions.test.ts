@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub, type FakeGitHub } from '@crex/testing';
-import { replyingModel } from './testing/mock-model';
+import { useFakeGitHub, type FakeGitHub, replyingModel } from '@crex/testing';
 
 /**
  * Seam 1 in GitHub Actions mode: `crex review` with no flags, the runner's environment variables

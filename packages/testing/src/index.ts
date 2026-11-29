@@ -3,3 +3,6 @@
  * production package depends on it.
  */
 export * from './fake-github';
+export * from './github-webhooks';
+export * from './mock-model';
+export * from './postgres';

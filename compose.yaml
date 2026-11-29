@@ -26,6 +26,17 @@ services:
     environment:
       DATABASE_URL: postgresql://crex:${POSTGRES_PASSWORD:-crex}@postgres:5432/crex
       CREX_MASTER_KEY: ${CREX_MASTER_KEY:?Set CREX_MASTER_KEY in .env (openssl rand -base64 32)}
+      # The GitHub App and the model (M2). CRex names any missing or malformed one at startup.
+      CREX_GITHUB_APP_ID: ${CREX_GITHUB_APP_ID:-}
+      CREX_GITHUB_APP_PRIVATE_KEY: ${CREX_GITHUB_APP_PRIVATE_KEY:-}
+      CREX_GITHUB_WEBHOOK_SECRET: ${CREX_GITHUB_WEBHOOK_SECRET:-}
+      CREX_GITHUB_API_URL: ${CREX_GITHUB_API_URL:-}
+      CREX_AI_PROVIDER: ${CREX_AI_PROVIDER:-}
+      CREX_AI_MODEL: ${CREX_AI_MODEL:-}
+      CREX_AI_API_KEY: ${CREX_AI_API_KEY:-}
+      CREX_AI_BASE_URL: ${CREX_AI_BASE_URL:-}
+      CREX_AI_STRUCTURED_OUTPUT: ${CREX_AI_STRUCTURED_OUTPUT:-}
+      CREX_AI_CONTEXT_WINDOW: ${CREX_AI_CONTEXT_WINDOW:-}
     ports:
       - '3000:3000'
 

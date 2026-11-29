@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub } from '@crex/testing';
-import { promptsSeenBy, scriptedModel, type ModelReply } from './testing/mock-model';
+import { useFakeGitHub, promptsSeenBy, scriptedModel, type ModelReply } from '@crex/testing';
 
 /**
  * Seam 1: structured output of the model (JSON Schema or prompt mode) and the one repair

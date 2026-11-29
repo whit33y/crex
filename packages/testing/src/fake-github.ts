@@ -1,3 +1,4 @@
+import { createPublicKey, verify, type KeyObject } from 'node:crypto';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
@@ -43,6 +44,8 @@ export interface RecordedRequest {
 
 /** A pull request review as CRex sent it (`POST /pulls/{n}/reviews`). */
 export interface FakeReview {
+  /** Login of the account the request was authenticated as. */
+  author: string;
   event?: string;
   commit_id?: string;
   body?: string;
@@ -63,16 +66,28 @@ export interface FakeIssueComment {
   author: string;
 }
 
+/** A GitHub App the fake knows: it checks the App's JWTs and issues installation tokens. */
+export interface FakeGitHubApp {
+  id: number;
+  slug: string;
+  /** PEM of the App's public key; JWTs must be signed with the matching private key. */
+  publicKey: string;
+  /** Installations that may get an installation access token. */
+  installations: number[];
+}
+
+/** A pull request with every field the fake fills in. */
+export type FullFakePullRequest = Required<Omit<FakePullRequest, 'headRepo'>> & {
+  headRepo: string;
+};
+
 const API = 'https://api.github.com';
 
 /** Largest file whose content the contents API returns in its JSON form. */
 const CONTENTS_JSON_LIMIT = 1024 * 1024;
 
 export function createFakeGitHub(baseUrl: string = API) {
-  const pulls = new Map<
-    string,
-    Required<Omit<FakePullRequest, 'headRepo'>> & { headRepo: string }
-  >();
+  const pulls = new Map<string, FullFakePullRequest>();
   /** `${owner}/${repo}@${sha}` -> path -> content */
   const trees = new Map<string, Map<string, string>>();
   const requests: RecordedRequest[] = [];
@@ -83,6 +98,31 @@ export function createFakeGitHub(baseUrl: string = API) {
   let nextCommentId = 1000;
   /** Login behind the token; `null` makes `GET /user` answer 403 like an installation token. */
   let authenticatedUser: string | null = 'crex-bot';
+  let app: (FakeGitHubApp & { key: KeyObject }) | undefined;
+  /** Installation access token -> installation id. */
+  const installationTokens = new Map<string, number>();
+  let nextTokenId = 1;
+
+  /** The installation behind the request's token, if it is an installation access token. */
+  const installationOf = (request: Request) => {
+    const token = /^(?:token|bearer) (.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+    return token === undefined ? undefined : installationTokens.get(token);
+  };
+
+  /** Login of the account a request acts as: the App's bot for an installation token. */
+  const actor = (request: Request) =>
+    app && installationOf(request) !== undefined
+      ? `${app.slug}[bot]`
+      : (authenticatedUser ?? 'github-actions[bot]');
+
+  /** Whether the request carries a valid JWT of the registered App. */
+  const hasAppJwt = (request: Request) => {
+    const jwt = /^bearer (.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+    return app !== undefined && jwt !== undefined && isValidAppJwt(jwt, app.id, app.key);
+  };
+
+  const badJwt = () =>
+    HttpResponse.json({ message: 'A JSON web token could not be decoded' }, { status: 401 });
 
   const listOf = <T>(map: Map<string, T[]>, key: string) => {
     let list = map.get(key);
@@ -118,6 +158,33 @@ export function createFakeGitHub(baseUrl: string = API) {
   const notFound = () => HttpResponse.json({ message: 'Not Found' }, { status: 404 });
 
   const handlers = [
+    http.get(`${baseUrl}/app`, ({ request }) => {
+      record(request);
+      if (!app || !hasAppJwt(request)) return badJwt();
+      return HttpResponse.json({ id: app.id, slug: app.slug, name: app.slug });
+    }),
+
+    http.post(
+      `${baseUrl}/app/installations/:installationId/access_tokens`,
+      async ({ request, params }) => {
+        record(request, await request.text());
+        if (!app || !hasAppJwt(request)) return badJwt();
+        const installationId = Number(params.installationId);
+        if (!app.installations.includes(installationId)) return notFound();
+        const token = `ghs_fake${nextTokenId++}`;
+        installationTokens.set(token, installationId);
+        return HttpResponse.json(
+          {
+            token,
+            expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+            permissions: { pull_requests: 'write', contents: 'read', checks: 'write' },
+            repository_selection: 'all',
+          },
+          { status: 201 },
+        );
+      },
+    ),
+
     http.get(`${baseUrl}/repos/:owner/:repo/pulls/:number`, ({ request, params }) => {
       record(request);
       const pr = pulls.get(`${params.owner}/${params.repo}#${params.number}`);
@@ -183,7 +250,7 @@ export function createFakeGitHub(baseUrl: string = API) {
 
     http.get(`${baseUrl}/user`, ({ request }) => {
       record(request);
-      if (authenticatedUser === null) {
+      if (authenticatedUser === null || installationOf(request) !== undefined) {
         return HttpResponse.json(
           { message: 'Resource not accessible by integration' },
           { status: 403 },
@@ -198,7 +265,7 @@ export function createFakeGitHub(baseUrl: string = API) {
         const key = `${params.owner}/${params.repo}#${params.number}`;
         const body = await recordWrite(request);
         if (!pulls.has(key)) return notFound();
-        const review = { comments: [], ...body } as FakeReview;
+        const review = { comments: [], ...body, author: actor(request) } as FakeReview;
         listOf(reviews, key).push(review);
         return HttpResponse.json({ id: listOf(reviews, key).length, state: 'COMMENTED' });
       },
@@ -220,7 +287,7 @@ export function createFakeGitHub(baseUrl: string = API) {
         const comment = {
           id: nextCommentId++,
           body: String(body.body),
-          author: authenticatedUser ?? 'github-actions[bot]',
+          author: actor(request),
         };
         listOf(issueComments, key).push(comment);
         return HttpResponse.json(toApiComment(comment), { status: 201 });
@@ -251,8 +318,17 @@ export function createFakeGitHub(baseUrl: string = API) {
     /** Every request the fake received, in order. */
     requests,
     unhandledRequests,
-    /** Requests that would change something on GitHub. */
-    writeRequests: () => requests.filter((r) => r.method !== 'GET' && r.method !== 'HEAD'),
+    /**
+     * Requests that would change something on GitHub. Creating an installation access token
+     * is a POST, but changes nothing anyone sees, so it does not count.
+     */
+    writeRequests: () =>
+      requests.filter(
+        (r) =>
+          r.method !== 'GET' &&
+          r.method !== 'HEAD' &&
+          !/^\/app\/installations\/[^/]+\/access_tokens$/.test(r.url.pathname),
+      ),
 
     /** Pull request reviews CRex created on a pull request, in order. */
     reviewsOn: (owner: string, repo: string, number: number): FakeReview[] =>
@@ -267,6 +343,15 @@ export function createFakeGitHub(baseUrl: string = API) {
       const full = { id: nextCommentId++, ...comment };
       listOf(issueComments, `${owner}/${repo}#${number}`).push(full);
       return full;
+    },
+
+    /**
+     * Registers the GitHub App: `GET /app` and installation access tokens then need a JWT
+     * signed with its private key, and requests with its installation tokens act as
+     * `<slug>[bot]`.
+     */
+    registerApp(registered: FakeGitHubApp) {
+      app = { ...registered, key: createPublicKey(registered.publicKey) };
     },
 
     /** Sets the login behind the token; `null` makes `GET /user` fail with 403. */
@@ -287,8 +372,8 @@ export function createFakeGitHub(baseUrl: string = API) {
       );
     },
 
-    addPullRequest(pr: FakePullRequest) {
-      const full = {
+    addPullRequest(pr: FakePullRequest): FullFakePullRequest {
+      const full: FullFakePullRequest = {
         title: 'Change something',
         body: '',
         author: 'octocat',
@@ -304,6 +389,7 @@ export function createFakeGitHub(baseUrl: string = API) {
         if (file.content !== undefined)
           tree(pr.owner, pr.repo, full.headSha).set(file.path, file.content);
       }
+      return full;
     },
 
     /** Puts a file into the repository at a commit (e.g. `.crex.yaml` at the base commit). */
@@ -319,6 +405,8 @@ export function createFakeGitHub(baseUrl: string = API) {
       reviews.clear();
       issueComments.clear();
       authenticatedUser = 'crex-bot';
+      app = undefined;
+      installationTokens.clear();
       requests.length = 0;
       unhandledRequests.length = 0;
     },
@@ -330,6 +418,24 @@ function toApiComment(comment: FakeIssueComment) {
   // GitHub Apps and the Actions token write as `name[bot]`, a user of type Bot.
   const type = comment.author.endsWith('[bot]') ? 'Bot' : 'User';
   return { id: comment.id, body: comment.body, user: { login: comment.author, type } };
+}
+
+/** Checks an RS256 JWT the way GitHub checks a GitHub App's: signature, issuer and expiry. */
+function isValidAppJwt(jwt: string, appId: number, key: KeyObject): boolean {
+  const [header, payload, signature] = jwt.split('.');
+  if (!header || !payload || !signature) return false;
+  const signed = verify(
+    'RSA-SHA256',
+    Buffer.from(`${header}.${payload}`),
+    key,
+    Buffer.from(signature, 'base64url'),
+  );
+  if (!signed) return false;
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as {
+    iss?: string | number;
+    exp?: number;
+  };
+  return String(claims.iss) === String(appId) && (claims.exp ?? 0) * 1000 > Date.now();
 }
 
 export type FakeGitHub = ReturnType<typeof createFakeGitHub>;

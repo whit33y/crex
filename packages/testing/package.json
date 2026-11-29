@@ -2,7 +2,7 @@
   "name": "@crex/testing",
   "version": "0.0.0",
   "private": true,
-  "description": "Test tools shared by the CLI and server tests: the fake GitHub on msw.",
+  "description": "Test tools shared by the CLI and server tests: the fake GitHub on msw, mock models, webhooks and a throwaway PostgreSQL.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -11,7 +11,14 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
+    "ai": "^7.0.183",
     "msw": "^3.0.8",
+    "pg": "^8.23.1",
+    "testcontainers": "^12.2.2",
     "vitest": "^5.1.2"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
   }
 }

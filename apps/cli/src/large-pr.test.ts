@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub, type FakeFile } from '@crex/testing';
-import { fileGroupPrompts, groupAwareModel, summaryMergePrompts } from './testing/mock-model';
+import {
+  useFakeGitHub,
+  type FakeFile,
+  fileGroupPrompts,
+  groupAwareModel,
+  summaryMergePrompts,
+} from '@crex/testing';
 
 /**
  * Seam 1: a pull request too large for one model call. Grouping is forced with a small

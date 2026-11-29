@@ -11,9 +11,19 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@crex/ai": "workspace:*",
+    "@crex/config": "workspace:*",
+    "@crex/context": "workspace:*",
+    "@crex/core": "workspace:*",
     "@crex/db": "workspace:*",
+    "@crex/vcs": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "hono": "^4.13.23",
+    "pg-boss": "^12.40.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@crex/testing": "workspace:*",
+    "ai": "^7.0.183"
   }
 }

@@ -8,4 +8,16 @@ export {
   GitHubError,
   SUMMARY_COMMENT_MARKER,
   type GitHubProviderOptions,
+  type TokenSource,
 } from './github';
+export { createGitHubApp, type GitHubApp, type GitHubAppOptions } from './github-app';
+export {
+  parseGitHubWebhook,
+  REVIEW_TRIGGERS,
+  WebhookPayloadError,
+  WebhookSignatureError,
+  type GitHubWebhook,
+  type GitHubWebhookRequest,
+  type PullRequestEvent,
+  type ReviewTrigger,
+} from './github-webhook';

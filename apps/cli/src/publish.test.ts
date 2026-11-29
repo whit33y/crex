@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from './cli';
-import { useFakeGitHub, type FakePullRequest } from '@crex/testing';
-import { failingModel, replyingModel, type ModelFinding } from './testing/mock-model';
+import {
+  useFakeGitHub,
+  type FakePullRequest,
+  failingModel,
+  replyingModel,
+  type ModelFinding,
+} from '@crex/testing';
 
 /**
  * Seam 1: `crex review` without `--dry-run` publishes the review run to the pull request. The

@@ -13,17 +13,22 @@ import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
 import { retry } from '@octokit/plugin-retry';
 import { throttling, type ThrottlingOptions } from '@octokit/plugin-throttling';
 import { RequestError } from '@octokit/request-error';
+import type { EndpointOptions, RequestInterface, RequestParameters, Route } from '@octokit/types';
 
-const CrexOctokit = Octokit.plugin(restEndpointMethods, paginateRest, throttling, retry);
-type CrexOctokit = InstanceType<typeof CrexOctokit>;
+export const CrexOctokit = Octokit.plugin(restEndpointMethods, paginateRest, throttling, retry);
+export type CrexOctokit = InstanceType<typeof CrexOctokit>;
 type CommentId = NonNullable<
   Parameters<CrexOctokit['rest']['issues']['updateComment']>[0]
 >['comment_id'];
 
+/** Returns a current token on every request, e.g. a cached GitHub App installation token. */
+export type TokenSource = () => Promise<string>;
+
 export interface GitHubProviderOptions {
-  token: string;
+  /** A fixed token, or a source asked for one before every request. */
+  token: string | TokenSource;
   /** REST API root: `https://api.github.com`, or `https://HOST/api/v3` on GitHub Enterprise Server. */
-  baseUrl?: string;
+  baseUrl?: string | undefined;
   /**
    * Login behind the token when it is known up front, such as `github-actions[bot]` for the
    * Actions `GITHUB_TOKEN`. Without it the adapter asks `GET /user`; an installation token
@@ -57,7 +62,11 @@ export const SUMMARY_COMMENT_MARKER = '<!-- crex:summary -->';
 
 /** The GitHub adapter of the VCS port. Octokit stays inside; only domain types come out. */
 export function createGitHubProvider(options: GitHubProviderOptions): VcsProvider {
-  const octokit = createOctokit(options);
+  const { token, ...octokitOptions } = options;
+  const octokit = createOctokit({
+    ...octokitOptions,
+    auth: typeof token === 'string' ? { auth: token } : { authStrategy: tokenSourceAuth(token) },
+  });
   let identity: Promise<string | null> | undefined;
   /** Login behind the token, or `null` when the token cannot read it (an installation token). */
   const authenticatedLogin = () =>
@@ -225,11 +234,34 @@ async function whoAmI(octokit: CrexOctokit): Promise<string | null> {
   }
 }
 
-function createOctokit({
-  token,
+interface OctokitOptions {
+  baseUrl?: string | undefined;
+  throttleAndRetry?: boolean | undefined;
+  /** `{ auth }` for a fixed token, `{ authStrategy, auth? }` for anything else. */
+  auth: Record<string, unknown>;
+}
+
+/** An Octokit auth strategy that asks `source` for the token before every request. */
+function tokenSourceAuth(source: TokenSource) {
+  return () =>
+    Object.assign(async () => ({ type: 'token', token: await source() }), {
+      hook: async (
+        request: RequestInterface,
+        route: Route | EndpointOptions,
+        parameters?: RequestParameters,
+      ) => {
+        const endpoint = request.endpoint.merge(route as string, parameters);
+        endpoint.headers.authorization = `token ${await source()}`;
+        return request(endpoint as EndpointOptions);
+      },
+    });
+}
+
+export function createOctokit({
   baseUrl,
   throttleAndRetry = true,
-}: GitHubProviderOptions): CrexOctokit {
+  auth,
+}: OctokitOptions): CrexOctokit {
   const throttle: ThrottlingOptions = {
     enabled: throttleAndRetry,
     // Retry once after the primary rate limit resets; give up on secondary limits.
@@ -237,7 +269,7 @@ function createOctokit({
     onSecondaryRateLimit: () => false,
   };
   return new CrexOctokit({
-    auth: token,
+    ...auth,
     baseUrl: (baseUrl ?? GITHUB_API_URL).replace(/\/+$/, ''),
     userAgent: 'crex',
     throttle,
@@ -245,7 +277,7 @@ function createOctokit({
   });
 }
 
-async function call<T>(request: () => Promise<T>): Promise<T> {
+export async function call<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();
   } catch (error) {
@@ -253,7 +285,7 @@ async function call<T>(request: () => Promise<T>): Promise<T> {
   }
 }
 
-function toGitHubError(error: unknown): unknown {
+export function toGitHubError(error: unknown): unknown {
   if (!(error instanceof RequestError)) return error;
   const { method, url } = error.request;
   const detail =
