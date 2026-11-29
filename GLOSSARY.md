@@ -41,8 +41,13 @@ A topic the review emphasises (security, bugs, performance, ...) with a weight.
 A Markdown file with review guidelines for one technology or topic.
 _Avoid_: rules file, template
 
+**Status check**:
+The result CRex sets on the pull request's head commit for every review run: whether it finished, was skipped or failed. On GitHub it is a check run, on providers without one a commit status.
+_Avoid_: gate (for the status check itself), build status
+
 **Gate**:
-A status check that can block merging.
+The setting that makes the status check fail when a finding reaches a severity threshold. A status check that is marked as required in the VCS then blocks merging.
+_Avoid_: status check (for the setting)
 
 ## Publication
 

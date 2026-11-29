@@ -132,9 +132,10 @@ interface VcsProvider {
   getUserPermission(repo: RepoRef, login: string): Promise<'admin' | 'write' | 'read' | 'none'>;
 
   publish(pr: PrRef, publication: Publication): Promise<PublishedPublication>;   // D42
-  upsertSummary(pr: PrRef, body: string, existingId?: string): Promise<{ commentId: string }>;
+  upsertSummary(pr: PrRef, body: string): Promise<{ commentId: string }>;   // po markerze i autorze (D62)
   replyInThread(pr: PrRef, threadId: string, body: string): Promise<{ commentId: string }>;
-  setCommitStatus(repo: RepoRef, sha: string, status: CommitStatus): Promise<void>;
+  /** Status check: check run na GitHubie, commit status u providerów bez Checks API (D59). */
+  setStatusCheck(repo: RepoRef, sha: string, status: StatusCheck): Promise<void>;
 
   /** Tylko dla poziomu 2 kontekstu. */
   getCloneSpec(repo: RepoRef): Promise<{ url: string; authHeader: string }>;
@@ -259,7 +260,7 @@ sequenceDiagram
    - komentarze w liniach jako jedno review (gdy provider wspiera),
    - znaleziska wskazujące linie spoza diffa albo ponad limit trafiają do podsumowania,
    - podsumowanie jako **jeden komentarz aktualizowany przy kolejnych przebiegach** [S5],
-   - status `crex/review`: `success`, `failure` (gate włączony i jest znalezisko ≥ progu) albo `neutral`,
+   - status check `crex/review` (D49, D59): `success` po publikacji, `skipped` dla pominiętego przebiegu, `failure` przy błędzie (z komunikatem w treści check runa), a od M5 także `failure`, gdy gate jest włączony i jest znalezisko ≥ progu,
    - koszt rzeczywisty w stopce.
 
 ### 6.2 Format znaleziska
@@ -439,22 +440,22 @@ Dozwolone klucze: `focus`, `ignore` (dopisywane), `minSeverity`, `tickets`, `not
 | `TrackerConnection` | kind, baseUrl, secretId |
 | `Profile` | name, config (JSON), locked (JSON) |
 | `InstanceSettings` | config (JSON), locked (JSON) |
-| `Repository` | vcsConnectionId, externalId, fullName, enabled, profileId?, config (JSON), trackerConnectionId? |
-| `PullRequest` | repositoryId, number, lastReviewedSha, summaryCommentId, totalCost |
-| `ReviewRun` | pullRequestId, trigger, baseSha, headSha, fromSha?, status, stage, effectiveConfig (JSON), detectedTech (JSON), estimatedCost, cost, tokensIn, tokensOut, error, timestamps |
+| `Repository` | connectionId (nazwa połączenia, w M2 zawsze `github`, D58), externalId, fullName, enabled, profileId?, config (JSON), trackerConnectionId? |
+| `PullRequest` | repositoryId, number, lastReviewedSha, totalCost (summary comment odnajdywany po markerze, D62) |
+| `ReviewRun` | pullRequestId, jobId (D64), trigger, baseSha, headSha, fromSha?, status (`queued`, `running`, `completed`, `skipped`, `failed`, od M5 `cancelled`; D61), stage, effectiveConfig (JSON), detectedTech (JSON), estimatedCost, cost, tokensIn, tokensOut, error, timestamps |
 | `LlmCall` | runId, role, modelAlias, tokensIn, tokensOut, cost, latencyMs |
-| `Finding` | runId, pola z 6.2, `status` (`published`, `filtered_confidence`, `filtered_verification`, `filtered_severity`, `duplicate`, `over_limit`, `out_of_diff`), verificationReason, externalCommentId, threadId |
+| `Finding` | runId, pola z 6.2, `placement` (`inline_comment`, `summary_comment`, `dropped`), `reason` (dlaczego nie inline comment: `outside_hunks`, `not_in_diff`, `ignored`, od M5 `over_limit`, `filtered_confidence`, `filtered_severity`, `filtered_verification`, `duplicate`; D60), verificationReason, externalCommentId, threadId |
 | `ThreadMessage` | findingId, externalId, author, role `user`/`agent`, body, verdict? |
-| `WebhookDelivery` | connectionId, deliveryId (unikalny), eventType, receivedAt, outcome |
+| `WebhookDelivery` | connectionId, deliveryId (nieunikalny: Redeliver wysyła ten sam, D63), eventType, receivedAt, outcome |
 | `AuditLog` | userId, action, target, timestamp (zmiany połączeń, sekretów, polityk) |
 
 Odrzucone znaleziska zapisujemy razem z powodem. To główne narzędzie do strojenia promptów i walki z szumem.
 
 ## 9. API i webhooki
 - REST pod `/api/v1`, walidacja zod, typy dla Angulara przez Hono RPC.
-- Webhooki: `POST /webhooks/:connectionId` – każde połączenie ma własny URL i sekret. Odpowiedź `202` od razu po zapisie zadania.
+- Webhooki: `POST /webhooks/:connectionId` – każde połączenie ma własny URL i sekret. `connectionId` to nazwa nadana przez admina, połączenie z env ma nazwę `github` (D58). Odpowiedź `202` od razu po zapisie zadania.
 - Weryfikacja podpisów: GitHub `X-Hub-Signature-256` (HMAC-SHA256), Gitea/Forgejo `X-Gitea-Signature` / `X-Forgejo-Signature` (HMAC-SHA256), GitLab `X-Gitlab-Token` (porównanie w stałym czasie).
-- Idempotencja: unikalny `deliveryId` dostawy + jeden aktywny przebieg na (PR, headSha, trigger).
+- Idempotencja: jedno zadanie na (PR, headSha, trigger) dzięki `singletonKey` i polityce `exclusive` w pg-boss (D64). `deliveryId` nie deduplikuje, bo Redeliver w GitHubie ma ten sam identyfikator i służy jako ręczne ponowienie (D63).
 - `GET /healthz`, `GET /readyz`.
 
 ## 10. UI (Angular)
@@ -484,7 +485,7 @@ Odrzucone znaleziska zapisujemy razem z powodem. To główne narzędzie do stroj
 
 | Provider | MVP |
 |---|---|
-| GitHub | GitHub App (zalecane: tożsamość bota, krótkotrwałe tokeny, Checks API), tworzona przez manifest flow jednym kliknięciem z UI; alternatywnie fine-grained PAT dla szybkiego startu. [S4] |
+| GitHub | GitHub App (zalecane: tożsamość bota, krótkotrwałe tokeny, Checks API). W M2 rejestrowana ręcznie i podana w zmiennych środowiskowych (D54); manifest flow jednym kliknięciem z UI od M4. Alternatywnie fine-grained PAT, w trybie serwera najwcześniej w M4: PAT nie tworzy check runów, więc status check to wtedy commit status (D66). [S4] |
 | Gitea / Forgejo | Token konta bota |
 | GitLab | Project/group access token lub token konta bota |
 | Jira | Cloud: email + API token; Data Center: personal access token |
@@ -493,7 +494,8 @@ Odrzucone znaleziska zapisujemy razem z powodem. To główne narzędzie do stroj
 - Jeden obraz (`node:26-alpine`): serwer, zbudowany Angular, CLI.
 - `docker-compose.yml`: `crex` + `postgres`, wolumen na dane Postgresa i katalog tymczasowy workspace.
 - Migracje Prisma uruchamiane przy starcie (`crex migrate`); schemat pg-boss wyłączony z migracji Prismy.
-- Zmienne: `DATABASE_URL`, `CREX_MASTER_KEY`, `CREX_PUBLIC_URL` (do URL-i webhooków), `CREX_ROLE`, `CREX_LOG_LEVEL`.
+- Zmienne: `DATABASE_URL`, `CREX_MASTER_KEY`, `CREX_PUBLIC_URL` (do URL-i webhooków pokazywanych w UI, od M4), `CREX_ROLE`, `CREX_LOG_LEVEL`, `CREX_WORKER_CONCURRENCY` (domyślnie 2, D51).
+- Od M2 w trybie serwera: `CREX_GITHUB_APP_ID`, `CREX_GITHUB_APP_PRIVATE_KEY`, `CREX_GITHUB_WEBHOOK_SECRET`, opcjonalnie `CREX_GITHUB_API_URL` dla GHES (D54), oraz `CREX_AI_PROVIDER`, `CREX_AI_MODEL`, `CREX_AI_API_KEY`, `CREX_AI_BASE_URL` jak w trybie CI (D46). Od M4 połączenia i modele przechodzą do bazy.
 - Tryb CI: ten sam obraz, `crex review`; zmienne `CREX_VCS_TOKEN`, `CREX_AI_PROVIDER`, `CREX_AI_MODEL`, `CREX_AI_API_KEY`, `CREX_AI_BASE_URL`. Gotowe przykłady dla GitHub Actions, GitLab CI i Gitea/Forgejo Actions.
 
 ## 14. Testy i jakość
@@ -530,7 +532,7 @@ Odsetek opublikowanych komentarzy, które nie zostały odrzucone (wątek z werdy
 |---|---|---|
 | M0 | Monorepo, lint, testy, CI projektu, Prisma, docker compose | Szkielet, który się buduje |
 | M1 | `core` + `crex review` (CLI) na GitHubie; kontekst poziom 1; `packages/ai` na Vercel AI SDK ze wszystkimi dostawcami z 2.1 (testowani w M1 przede wszystkim: Anthropic i Ollama przez API zgodne z OpenAI); podsumowanie + komentarze w liniach. Szczegóły: D33–D44 | **Pierwsze użyteczne review w CI** |
-| M2 | Serwer: webhooki, kolejka, baza, historia przebiegów; GitHub App | Review automatycznie po otwarciu PR |
+| M2 | Serwer: webhooki, kolejka, baza, historia przebiegów; GitHub App. Szczegóły: D46–D68 | Review automatycznie po otwarciu PR |
 | M3 | Adapter Gitea + Forgejo | Dogfooding u autora |
 | M4 | Warstwy konfiguracji + UI: połączenia, repozytoria, edytor konfiguracji, przebiegi | Konfiguracja bez edycji plików |
 | M5 | Weryfikacja, filtry `minSeverity` / `minConfidence` i limit komentarzy, sugestie zmian, wykrywanie technologii + prompt packi, review przyrostowe z deduplikacją (wtedy `synchronize` w przykładowym workflow), gate, cennik, koszt i limity (D33, D43) | Jakość i kontrola kosztów |
