@@ -1,6 +1,14 @@
 import { createCrexYamlSource } from '@crex/config';
 import { createApiContextProvider } from '@crex/context';
-import { composePublication, performReviewRun, type PrRef, type ReviewModel } from '@crex/core';
+import {
+  composePublication,
+  performReviewRun,
+  type CompletedReviewRun,
+  type PrRef,
+  type ReviewModel,
+  type StatusCheckResult,
+  type VcsProvider,
+} from '@crex/core';
 import type { PrismaClient } from '@crex/db';
 import type { GitHubApp, PullRequestEvent } from '@crex/vcs';
 import type { PgBoss } from 'pg-boss';
@@ -95,9 +103,10 @@ export interface ReviewRunWorkerDeps {
 }
 
 /**
- * Performs one queued review run: reads the pull request through an installation-authenticated
- * adapter, asks the model, publishes as in M1 and records how it ended. Errors end the review
- * run as `failed` and are not rethrown, so pg-boss never reruns a review run that may have
+ * Performs one queued review run: starts its status check, reads the pull request through an
+ * installation-authenticated adapter, asks the model, publishes as in M1 and records how it
+ * ended, on the status check too (D49). Errors end the review run as `failed` and the status
+ * check as `failure`, and are not rethrown, so pg-boss never reruns a review run that may have
  * published half of its publication.
  */
 export async function performQueuedReviewRun(
@@ -119,16 +128,33 @@ export async function performQueuedReviewRun(
   const finish = (data: Parameters<PrismaClient['reviewRun']['update']>[0]['data']) =>
     db.reviewRun.update({ where: { id: run.id }, data: { ...data, finishedAt: new Date() } });
 
+  const [owner = '', name = ''] = repository.fullName.split('/');
+  const pr: PrRef = { repo: { owner, name }, number };
+  let vcs: VcsProvider | undefined;
+  let statusCheckId: string | undefined;
+  /**
+   * Completes the status check before the final status is stored, so a finished review run
+   * has a finished status check. Failing to complete it does not change the review run.
+   */
+  const completeStatusCheck = async (result: StatusCheckResult) => {
+    if (!vcs || statusCheckId === undefined) return;
+    try {
+      await vcs.completeStatusCheck(pr.repo, statusCheckId, result);
+    } catch (error) {
+      log(`Review run ${run.id}: could not complete the status check: ${message(error)}`);
+    }
+  };
+
   try {
-    const [owner = '', name = ''] = repository.fullName.split('/');
-    const pr: PrRef = { repo: { owner, name }, number };
     if (repository.installationId === null) {
       throw new Error(`No GitHub App installation is known for ${repository.fullName}.`);
     }
     const warn = (line: string) => log(`Review run ${run.id}: ${line}`);
-    const vcs = deps.github.installation(Number(repository.installationId), {
+    vcs = deps.github.installation(Number(repository.installationId), {
       login: deps.botLogin,
     });
+    statusCheckId = await vcs.startStatusCheck(pr.repo, run.headSha);
+    await db.reviewRun.update({ where: { id: run.id }, data: { statusCheckId } });
     const outcome = await performReviewRun(
       {
         vcs,
@@ -139,11 +165,21 @@ export async function performQueuedReviewRun(
       { pr },
     );
     if (outcome.status === 'skipped') {
+      await completeStatusCheck({
+        conclusion: 'skipped',
+        title: 'Review run skipped',
+        text: outcome.reason,
+      });
       await finish({ status: 'skipped', skipReason: outcome.reason });
       log(`Review run ${run.id} skipped: ${outcome.reason}.`);
       return;
     }
     await vcs.publish(pr, composePublication(outcome));
+    await completeStatusCheck({
+      conclusion: 'success',
+      title: publishedTitle(outcome),
+      text: outcome.summary,
+    });
     await finish({
       status: 'completed',
       modelName: outcome.model,
@@ -152,9 +188,24 @@ export async function performQueuedReviewRun(
     });
     log(`Review run ${run.id} completed on ${repository.fullName}#${number}.`);
   } catch (error) {
+    await completeStatusCheck({
+      conclusion: 'failure',
+      title: 'Review run failed',
+      text: message(error),
+    });
     await finish({ status: 'failed', error: message(error) });
     log(`Review run ${run.id} failed: ${message(error)}`);
   }
+}
+
+/** E.g. `2 inline comments, 1 finding in the summary comment`. */
+function publishedTitle(outcome: CompletedReviewRun): string {
+  const { inline, outsideHunks } = outcome.placement;
+  return `${count(inline.length, 'inline comment')}, ${count(outsideHunks.length, 'finding')} in the summary comment`;
+}
+
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
 }
 
 function message(error: unknown): string {

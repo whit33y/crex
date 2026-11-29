@@ -5,6 +5,7 @@ import type {
   Publication,
   PullRequest,
   RepoRef,
+  StatusCheckResult,
   VcsProvider,
 } from '@crex/core';
 import { Octokit } from '@octokit/core';
@@ -59,6 +60,9 @@ export const GITHUB_API_URL = 'https://api.github.com';
 
 /** Hidden marker by which a later review run finds its summary comment. */
 export const SUMMARY_COMMENT_MARKER = '<!-- crex:summary -->';
+
+/** Name of the check run that carries the status check (D49). */
+export const STATUS_CHECK_NAME = 'crex/review';
 
 /** The GitHub adapter of the VCS port. Octokit stays inside; only domain types come out. */
 export function createGitHubProvider(options: GitHubProviderOptions): VcsProvider {
@@ -220,6 +224,35 @@ export function createGitHubProvider(options: GitHubProviderOptions): VcsProvide
 
     async upsertSummaryComment(pr: PrRef, body: string): Promise<void> {
       await writeSummaryComment(pr, body, await findOwnSummaryComment(pr));
+    },
+
+    // A check run; only a GitHub App may create one (D66).
+    async startStatusCheck(repo: RepoRef, sha: string): Promise<string> {
+      const { data } = await call(() =>
+        octokit.rest.checks.create({
+          owner: repo.owner,
+          repo: repo.name,
+          name: STATUS_CHECK_NAME,
+          head_sha: sha,
+          status: 'in_progress',
+          started_at: new Date().toISOString(),
+        }),
+      );
+      return String(data.id);
+    },
+
+    async completeStatusCheck(repo: RepoRef, id: string, result: StatusCheckResult): Promise<void> {
+      await call(() =>
+        octokit.rest.checks.update({
+          owner: repo.owner,
+          repo: repo.name,
+          check_run_id: Number(id),
+          status: 'completed',
+          conclusion: result.conclusion,
+          completed_at: new Date().toISOString(),
+          output: { title: result.title, summary: result.text },
+        }),
+      );
     },
   };
 }
