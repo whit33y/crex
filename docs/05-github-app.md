@@ -48,8 +48,8 @@ GitHub adds **Metadata: Read-only** by itself; it is mandatory for every App. Wi
 
 Click **Create GitHub App**. On the App's page:
 
-- note the **App ID** (a number, near the top),
-- under **Private keys** click **Generate a private key**. GitHub downloads a `.pem` file. Keep it safe: it lets anyone act as the App.
+- note the **App ID** (a number, near the top of **General**),
+- open **Credentials → Key pairs** and click **New key**. GitHub downloads a `.pem` file. Keep it safe and outside the repository: it lets anyone act as the App.
 
 ## 3. Install the App
 

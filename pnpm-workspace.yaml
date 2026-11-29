@@ -4,7 +4,10 @@ packages:
 allowBuilds:
   '@parcel/watcher': false
   '@prisma/engines': true
+  cpu-features: false
   esbuild: true
   lmdb: false
   msgpackr-extract: false
   prisma: true
+  protobufjs: false
+  ssh2: false
