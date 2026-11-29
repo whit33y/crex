@@ -59,7 +59,8 @@ export function useServer() {
   const databaseUrl = useTestDatabase();
   const logs: string[] = [];
   let db: PrismaClient | undefined;
-  let server: RunningServer | undefined;
+  // Servers started in the current test; a test may start an `api` and a `worker` side by side.
+  const servers: RunningServer[] = [];
 
   const database = () => {
     if (!db) throw new Error('The database is open only inside tests and hooks.');
@@ -84,10 +85,9 @@ export function useServer() {
   });
 
   afterEach(async () => {
-    if (server) {
+    if (servers.length > 0) {
       await settled();
-      await server.close();
-      server = undefined;
+      for (const running of servers.splice(0)) await running.close();
     }
     logs.length = 0;
     await database().$executeRawUnsafe(
@@ -106,7 +106,10 @@ export function useServer() {
     logs,
     settled,
 
-    /** Registers the GitHub App on the fake GitHub and starts the server. */
+    /**
+     * Registers the GitHub App on the fake GitHub and starts a server. Called again in the same
+     * test, it starts another server on the same database (for separate roles).
+     */
     async start({ model, env = {} }: StartOptions): Promise<RunningServer> {
       github.registerApp({
         id: APP_ID,
@@ -115,13 +118,14 @@ export function useServer() {
         installations: [INSTALLATION_ID],
       });
       const source: Record<string, string | undefined> = { ...serverEnv(databaseUrl()), ...env };
-      server = await startServer(parseServerEnv(source), {
+      const server = await startServer(parseServerEnv(source), {
         version: 'test',
         listen: false,
         model,
         githubThrottleAndRetry: false,
         log: (line) => logs.push(line),
       });
+      servers.push(server);
       return server;
     },
 
@@ -130,6 +134,8 @@ export function useServer() {
 
     /** Sends a webhook delivery to `POST /webhooks/github`, signed with the test secret. */
     async deliver(event: string, payload: unknown, options: WebhookDeliveryOptions = {}) {
+      // The first server started in the test takes the webhooks.
+      const server = servers[0];
       if (!server) throw new Error('Start the server first.');
       const { headers, body } = webhookDelivery(event, payload, {
         secret: WEBHOOK_SECRET,

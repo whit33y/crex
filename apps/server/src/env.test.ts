@@ -66,14 +66,15 @@ describe('parseServerEnv: the GitHub App', () => {
   });
 
   it('leaves the API URL unset for github.com', () => {
-    expect(parseServerEnv(base).CREX_GITHUB_API_URL).toBeUndefined();
+    expect(parseServerEnv(base)).not.toHaveProperty('CREX_GITHUB_API_URL');
   });
 
   it('accepts a private key on one line with escaped line breaks', () => {
     const oneLine = PEM.trim().replaceAll('\n', '\\n');
     expect(oneLine).not.toContain('\n');
-    const env = parseServerEnv({ ...base, CREX_GITHUB_APP_PRIVATE_KEY: oneLine });
-    expect(env.CREX_GITHUB_APP_PRIVATE_KEY).toBe(PEM.trim());
+    expect(parseServerEnv({ ...base, CREX_GITHUB_APP_PRIVATE_KEY: oneLine })).toMatchObject({
+      CREX_GITHUB_APP_PRIVATE_KEY: PEM.trim(),
+    });
   });
 
   it.each([
@@ -135,5 +136,86 @@ describe('parseServerEnv: the model', () => {
     [{ CREX_AI_CONTEXT_WINDOW: 'lots' }, /CREX_AI_CONTEXT_WINDOW/],
   ])('names a missing or malformed variable: %o', (change, message) => {
     expect(problemsOf({ ...base, ...change })).toMatch(message);
+  });
+});
+
+describe('parseServerEnv: the process role', () => {
+  const withoutAi = {
+    ...base,
+    CREX_AI_PROVIDER: undefined,
+    CREX_AI_MODEL: undefined,
+    CREX_AI_API_KEY: undefined,
+  };
+  const apiOnly = {
+    ...withoutAi,
+    CREX_GITHUB_APP_ID: undefined,
+    CREX_GITHUB_APP_PRIVATE_KEY: undefined,
+  };
+
+  it('defaults to all, with a worker concurrency of 2', () => {
+    expect(parseServerEnv(base)).toMatchObject({ CREX_ROLE: 'all', CREX_WORKER_CONCURRENCY: 2 });
+  });
+
+  it('api starts without any CREX_AI_* variable, App ID or App key', () => {
+    expect(parseServerEnv({ ...apiOnly, CREX_ROLE: 'api' })).toMatchObject({
+      CREX_ROLE: 'api',
+      CREX_GITHUB_WEBHOOK_SECRET: 'webhook-secret',
+    });
+  });
+
+  it('api ignores malformed CREX_AI_* variables, which only the worker reads', () => {
+    expect(() =>
+      parseServerEnv({ ...apiOnly, CREX_ROLE: 'api', CREX_AI_PROVIDER: 'skynet' }),
+    ).not.toThrow();
+  });
+
+  it('api needs the webhook secret', () => {
+    expect(
+      problemsOf({ ...apiOnly, CREX_ROLE: 'api', CREX_GITHUB_WEBHOOK_SECRET: undefined }),
+    ).toMatch(/CREX_GITHUB_WEBHOOK_SECRET is required/);
+  });
+
+  it('worker starts without the webhook secret', () => {
+    expect(
+      parseServerEnv({ ...base, CREX_ROLE: 'worker', CREX_GITHUB_WEBHOOK_SECRET: undefined }),
+    ).toMatchObject({ CREX_ROLE: 'worker', CREX_GITHUB_APP_ID: '123456' });
+  });
+
+  it('worker fails without the App ID, the App key and the CREX_AI_* variables', () => {
+    const message = problemsOf({ ...apiOnly, CREX_ROLE: 'worker' });
+    expect(message).toMatch(/CREX_GITHUB_APP_ID is required/);
+    expect(message).toMatch(/CREX_GITHUB_APP_PRIVATE_KEY is required/);
+    expect(message).toMatch(/CREX_AI_PROVIDER is required/);
+    expect(message).not.toMatch(/CREX_GITHUB_WEBHOOK_SECRET/);
+  });
+
+  it('all needs both sets', () => {
+    const message = problemsOf({
+      ...apiOnly,
+      CREX_GITHUB_WEBHOOK_SECRET: undefined,
+      CREX_ROLE: 'all',
+    });
+    expect(message).toMatch(/CREX_GITHUB_WEBHOOK_SECRET is required/);
+    expect(message).toMatch(/CREX_GITHUB_APP_ID is required/);
+    expect(message).toMatch(/CREX_GITHUB_APP_PRIVATE_KEY is required/);
+    expect(message).toMatch(/CREX_AI_PROVIDER is required/);
+  });
+
+  it.each(['API', 'scheduler', ' '])('names an invalid CREX_ROLE %o', (role) => {
+    expect(problemsOf({ ...base, CREX_ROLE: role })).toMatch(
+      /CREX_ROLE must be api, worker or all/,
+    );
+  });
+
+  it('reads the worker concurrency', () => {
+    expect(parseServerEnv({ ...base, CREX_WORKER_CONCURRENCY: '5' })).toMatchObject({
+      CREX_WORKER_CONCURRENCY: 5,
+    });
+  });
+
+  it.each(['0', '-1', '1.5', 'two'])('names an invalid CREX_WORKER_CONCURRENCY %o', (value) => {
+    expect(problemsOf({ ...base, CREX_WORKER_CONCURRENCY: value })).toMatch(
+      /CREX_WORKER_CONCURRENCY must be a whole number of at least 1/,
+    );
   });
 });

@@ -50,7 +50,16 @@ const apiUrl = z
 
 const optionalText = z.string().optional();
 
-const serverEnvSchema = z.object({
+export const SERVER_ROLES = ['api', 'worker', 'all'] as const;
+export type ServerRole = (typeof SERVER_ROLES)[number];
+
+/** What the process runs (D52): the HTTP API, the worker, or both. */
+const role = z
+  .enum(SERVER_ROLES, { error: 'CREX_ROLE must be api, worker or all.' })
+  .default('all');
+
+/** Variables every role reads. */
+const commonShape = {
   DATABASE_URL: z.string({ error: 'DATABASE_URL is required.' }).startsWith('postgres', {
     error: 'DATABASE_URL must be a PostgreSQL connection string.',
   }),
@@ -59,9 +68,30 @@ const serverEnvSchema = z.object({
   CREX_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   /** Directory with the built Angular app. When unset, the server serves only the API. */
   CREX_WEB_DIR: optionalText,
+  /** How many review runs one worker performs at once. */
+  CREX_WORKER_CONCURRENCY: z
+    .string()
+    .regex(/^\d+$/, {
+      error: 'CREX_WORKER_CONCURRENCY must be a whole number of at least 1.',
+    })
+    .transform(Number)
+    .pipe(
+      z.number().int().min(1, {
+        error: 'CREX_WORKER_CONCURRENCY must be a whole number of at least 1.',
+      }),
+    )
+    .default(2),
+};
+
+/** Variables the API role reads: it verifies webhooks and queues jobs, nothing more. */
+const apiShape = {
+  CREX_GITHUB_WEBHOOK_SECRET: webhookSecret,
+};
+
+/** Variables the worker role reads: it talks to GitHub as the App and to the model. */
+const workerShape = {
   CREX_GITHUB_APP_ID: appId,
   CREX_GITHUB_APP_PRIVATE_KEY: privateKey,
-  CREX_GITHUB_WEBHOOK_SECRET: webhookSecret,
   /** REST API root for GitHub Enterprise Server; api.github.com when unset. */
   CREX_GITHUB_API_URL: apiUrl,
   // The model, as in CI mode (D46). Checked as a whole by `aiProblems`.
@@ -71,9 +101,19 @@ const serverEnvSchema = z.object({
   CREX_AI_BASE_URL: optionalText,
   CREX_AI_STRUCTURED_OUTPUT: optionalText,
   CREX_AI_CONTEXT_WINDOW: optionalText,
-});
+};
 
-export type ServerEnv = z.infer<typeof serverEnvSchema>;
+const roleSchemas = {
+  api: z.object({ ...commonShape, ...apiShape, CREX_ROLE: z.literal('api') }),
+  worker: z.object({ ...commonShape, ...workerShape, CREX_ROLE: z.literal('worker') }),
+  all: z.object({ ...commonShape, ...apiShape, ...workerShape, CREX_ROLE: z.literal('all') }),
+};
+
+export type ApiServerEnv = z.infer<(typeof roleSchemas)['api']>;
+export type WorkerServerEnv = z.infer<(typeof roleSchemas)['worker']>;
+export type AllServerEnv = z.infer<(typeof roleSchemas)['all']>;
+/** The validated environment; each role carries only the variables it reads. */
+export type ServerEnv = ApiServerEnv | WorkerServerEnv | AllServerEnv;
 
 export class EnvError extends Error {
   override readonly name = 'EnvError';
@@ -84,10 +124,14 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
   const present = Object.fromEntries(
     Object.entries(source).filter(([, value]) => value !== undefined && value !== ''),
   );
-  const result = serverEnvSchema.safeParse(present);
+  const roleResult = role.safeParse(present.CREX_ROLE);
+  // With an unknown role, check everything, so every other problem shows up at once too.
+  const checked: ServerRole = roleResult.success ? roleResult.data : 'all';
+  const result = roleSchemas[checked].safeParse({ ...present, CREX_ROLE: checked });
   const problems = [
+    ...(roleResult.success ? [] : roleResult.error.issues.map((issue) => issue.message)),
     ...(result.success ? [] : result.error.issues.map((issue) => issue.message)),
-    ...aiProblems(present),
+    ...(checked === 'api' ? [] : aiProblems(present)),
   ];
   if (!result.success || problems.length > 0) {
     throw new EnvError(
@@ -98,7 +142,7 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
 }
 
 /** The CREX_AI_* variables, as the AI package reads them. */
-export function aiEnvOf(env: ServerEnv): Record<string, string | undefined> {
+export function aiEnvOf(env: WorkerServerEnv | AllServerEnv): Record<string, string | undefined> {
   return Object.fromEntries(
     Object.entries(env).filter(
       (entry): entry is [string, string] =>
